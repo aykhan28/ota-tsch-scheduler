@@ -14,9 +14,13 @@ kontrolü, END ile normale dönüş. TSCH scheduler'ı ayrı yazılacak; arayüz
 Ayrıntılar, önerilen RPL/TSCH konfigürasyonları ve sonuçlar: [`ota-sim/README.md`](ota-sim/README.md).
 
 ```bash
-git clone --recursive https://github.com/Omu-Ceng-Research/OTA-Schedular.git
-# (ya da klonladıktan sonra: git submodule update --init --recursive)
-cd OTA-Schedular/ota-sim && make TARGET=cooja
+git clone https://github.com/Omu-Ceng-Research/OTA-Schedular.git
+cd OTA-Schedular
+git submodule update --init                              # contiki-ng
+git -C contiki-ng submodule update --init tools/cooja    # yalnızca Cooja gerekli
+cd ota-sim && make TARGET=cooja
 ```
 
 `contiki-ng/` alt modülü, simülasyonun test edildiği Contiki-NG sürümüne sabitlenmiştir.
+`--recursive` kullanmayın: contiki-ng'nin tüm alt modülleri (nRF/TI SDK'ları vb.)
+çok büyüktür ve simülasyon için gerekmez.

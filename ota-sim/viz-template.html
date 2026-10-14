@@ -1,0 +1,672 @@
+<title>OTA Network Inspector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: instrument bench — map as the scope screen on the left, controls and
+   readouts on the right, a time scrubber along the bottom like a logic analyser. */
+:root {
+  --bg: #eef1ee;
+  --panel: #fbfcfb;
+  --ink: #1b2220;
+  --muted: #5d6965;
+  --line: #d3dad6;
+  --grid: #e1e6e3;
+  --accent: #0d6b70;
+  --accent-ink: #ffffff;
+  --good: #2e7d4f;
+  --warn: #b26b12;
+  --bad: #c03a2b;
+  --alt: #c25f0e;
+  --violet: #6b4fa8;
+  --sub: #2f6db5;
+  --ramp-0: #e3eef0;
+  --ramp-1: #6aaab3;
+  --ramp-2: #0b4a5a;
+  --heat-0: #f2efe6;
+  --heat-1: #e7a14a;
+  --heat-2: #a3261b;
+  --cat-l: 52%;
+  --cat-s: 58%;
+  --node-stroke: #1b2220;
+  --font-display: "Archivo Narrow", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111614; --panel: #171e1c; --ink: #e3e9e6; --muted: #91a19b; --line: #2a3431;
+    --grid: #1c2422; --accent: #4fb0b6; --accent-ink: #0b1514; --good: #5cc28a; --warn: #e2a24a;
+    --bad: #f0715f; --alt: #f08a3c; --violet: #a891e0; --sub: #7fb0f0; --ramp-0: #1f3236; --ramp-1: #3f8d97;
+    --ramp-2: #a9e3e8; --heat-0: #262421; --heat-1: #c9822f; --heat-2: #ff6b55;
+    --cat-l: 62%; --cat-s: 55%; --node-stroke: #e3e9e6; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111614; --panel: #171e1c; --ink: #e3e9e6; --muted: #91a19b; --line: #2a3431;
+  --grid: #1c2422; --accent: #4fb0b6; --accent-ink: #0b1514; --good: #5cc28a; --warn: #e2a24a;
+  --bad: #f0715f; --alt: #f08a3c; --violet: #a891e0; --sub: #7fb0f0; --ramp-0: #1f3236; --ramp-1: #3f8d97;
+  --ramp-2: #a9e3e8; --heat-0: #262421; --heat-1: #c9822f; --heat-2: #ff6b55;
+  --cat-l: 62%; --cat-s: 55%; --node-stroke: #e3e9e6; color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.45; }
+.app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; padding-inline: 16px; padding-block: 12px; gap: 12px; box-sizing: border-box; }
+header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.brand { display: flex; flex-direction: column; gap: 2px; margin-right: auto; min-width: 0; }
+.brand h1 { font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+.brand .sub { color: var(--muted); font-size: 12.5px; }
+.ctl { display: flex; align-items: center; gap: 8px; }
+.ctl label, .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 10px; }
+button { cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--font-mono); font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chip b { font-weight: 500; }
+.chip.good { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); color: var(--good); }
+.chip.bad { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); color: var(--bad); }
+.chip.warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); color: var(--warn); }
+
+main.bench { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; min-height: 0; height: 100%; }
+.scope { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-height: 0; min-width: 0; overflow: hidden; }
+.scope svg { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+.scope .corner { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+.scope .corner .layer-name { font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+.scope .corner .layer-hint { color: var(--muted); font-size: 12px; max-width: 46ch; }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px; font-family: var(--font-mono); font-size: 11.5px; box-shadow: 0 4px 14px rgb(0 0 0 / .12); white-space: pre; z-index: 3; }
+
+aside.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; overflow: auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.tabs button { padding: 7px 4px; font-family: var(--font-display); font-weight: 600; font-size: 13px; }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.toggles label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.legend { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.legend .bar { height: 10px; border-radius: 3px; border: 1px solid var(--line); }
+.legend .scale { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.legend .sw { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.legend .sw span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid var(--node-stroke); }
+.legend i.line { width: 18px; height: 0; border-radius: 0; border: 0; border-top: 2px solid var(--ink); }
+.legend i.dash { width: 18px; height: 0; border-radius: 0; border: 0; border-top: 2px dashed var(--alt); }
+h2 { font-family: var(--font-display); font-size: 16px; margin: 0; font-weight: 700; text-wrap: balance; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12.5px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.small { font-size: 12px; }
+.evlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; max-height: 180px; overflow: auto; }
+.evlist li { display: grid; grid-template-columns: 62px 1fr; gap: 8px; }
+.evlist .t { font-family: var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.slot-table { display: grid; grid-template-columns: repeat(17, minmax(0, 1fr)); gap: 2px; font-family: var(--font-mono); font-size: 10.5px; }
+.slot-table .col { display: flex; flex-direction: column; gap: 2px; align-items: stretch; text-align: center; }
+.slot-table .hd { color: var(--muted); }
+.slot-table .cell { border-radius: 3px; padding: 1px 0; color: #fff; }
+.slot-table .cell.sel { outline: 2px solid var(--ink); }
+.spark { width: 100%; height: 56px; display: block; }
+.route { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.empty { color: var(--muted); font-size: 12.5px; }
+
+footer.timeline { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.track { position: relative; height: 46px; min-width: 0; }
+.track canvas { position: absolute; inset: 0 0 14px 0; width: 100%; height: 32px; }
+.track input[type=range] { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; margin: 0; accent-color: var(--accent); }
+.clock { font-family: var(--font-mono); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clock .big { font-size: 18px; font-weight: 500; display: block; }
+#play { width: 42px; font-size: 15px; }
+.lang { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.lang button { border: 0; border-radius: 0; padding: 5px 10px; font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; background: var(--panel); color: var(--muted); }
+.lang button + button { border-left: 1px solid var(--line); }
+.lang button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+@media (max-width: 900px) {
+  .app { height: auto; }
+  main.bench { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .scope { min-height: 0; aspect-ratio: 1 / 1; max-width: 100%; }
+  aside.side { max-height: none; overflow: visible; }
+  footer.timeline { grid-template-columns: auto minmax(0, 1fr); }
+  footer.timeline .speed { grid-column: 1; }
+  footer.timeline .clock { grid-column: 2; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none !important; } }
+@keyframes pulse { from { opacity: .9; } to { opacity: .15; } }
+.pulse { animation: pulse 1.2s ease-in-out infinite alternate; }
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <h1 data-i18n="title">OTA Network Inspector</h1>
+      <span class="sub" id="dsSub">Cooja · TSCH + RPL + Orchestra</span>
+    </div>
+    <div class="ctl"><label for="ds" data-i18n="run">Run</label><select id="ds"></select></div>
+    <div class="chips" id="summary"></div>
+    <div class="lang" role="group" aria-label="Language / Dil">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="tr" aria-pressed="false">TR</button>
+    </div>
+  </header>
+
+  <main class="bench">
+    <section class="scope" id="scope">
+      <svg id="map" role="img" data-i18n-aria="mapAria" aria-label="Node map"></svg>
+      <div class="corner"><span class="layer-name" id="layerName"></span><span class="layer-hint" id="layerHint"></span></div>
+      <div class="tip" id="tip" hidden></div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <span class="eyebrow" data-i18n="layer">Layer</span>
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="toggles">
+          <label><input type="checkbox" id="optLinks"> <span data-i18n="optLinks">Range links</span></label>
+          <label><input type="checkbox" id="optParents" checked> <span data-i18n="optParents">Parent arrows</span></label>
+          <label><input type="checkbox" id="optLabels" checked> <span data-i18n="optLabels">Node IDs</span></label>
+          <label><input type="checkbox" id="optRings" checked> <span data-i18n="optRings">Selected node range</span></label>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="card" id="layerInfo"></div>
+      <div class="card" id="nodePanel"></div>
+    </aside>
+  </main>
+
+  <footer class="timeline">
+    <button id="play" aria-label="Play">▶</button>
+    <div class="ctl speed"><label for="speed" data-i18n="speed">Speed</label>
+      <select id="speed">
+        <option value="10">10×</option>
+        <option value="60" selected>60×</option>
+        <option value="300">300×</option>
+        <option value="900">900×</option>
+      </select>
+    </div>
+    <div class="track">
+      <canvas id="trackCanvas" aria-hidden="true"></canvas>
+      <input type="range" id="time" min="0" max="100" step="1" value="0" data-i18n-aria="timeAria" aria-label="Simulation time">
+    </div>
+    <div class="clock"><span class="big" id="clock">00:00</span><span class="muted" id="clockSub"></span></div>
+  </footer>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const ORC = DATA.orchestra;
+
+/* ---------- i18n ---------- */
+const I18N = {
+  en: {
+    title: "OTA Network Inspector", run: "Run", layer: "Layer", speed: "Speed", mapAria: "Node map", timeAria: "Simulation time",
+    optLinks: "Range links", optParents: "Parent arrows", optLabels: "Node IDs", optRings: "Selected node range",
+    play: "Play", pause: "Pause",
+    "phy.tab": "Physical", "phy.name": "Physical layer", "phy.hint": "UDGM range graph. Colour: hop distance to the BR (shortest path in the range graph).",
+    "mac.tab": "MAC", "mac.name": "MAC / TSCH", "mac.hint": "Orchestra sender-based cells. Colour: the node's Tx timeslot. Arrow label: cell (ts·ch); red: links that use the same cell within interference range.",
+    "rpl.tab": "RPL", "rpl.name": "Network layer (RPL)", "rpl.hint": "Preferred-parent arrows and rank. Red ring: no parent; purple: loop. For the selected node: route to the root and its subtree.",
+    "ota.tab": "OTA", "ota.name": "Application (OTA)", "ota.hint": "Colour: share of verified pages. Ring: phase. Orange dashed arrow: fallback source (a neighbour other than the parent).",
+    "nrg.tab": "Energy", "nrg.name": "Energy (Energest)", "nrg.hint": "Colour: radio duty cycle in the last minute (Tx + Rx, ‰).",
+    dsSub: "{0} nodes · {1} KB image · TX {2} m / interference {3} m", dsRx: " · RX success {0}%", dsBit: " · bit errors {0}%", dsSeed: " · seed {0}",
+    scale: "{0} m · TX range",
+    sVerified: "verified", sActive: "active", sNoAnn: "no announcement", sAlt: "fallback source", sNoParent: "no parent", sLoop: "in loop",
+    lHop: "Hop distance to the BR", hops: "{0} hops", lSlot: "Tx timeslot (id mod {0})", lPC: "parent→child, label ts·ch", lConf: "cell conflict",
+    lRoute: "route to root", lSub: "subtree", lNoParent: "no parent", lLoop: "loop", lPages: "Verified pages", pagesN: "{0} pages",
+    lRecv: "receiving", lDone: "verified", lNoAnn: "no announcement", lAlt: "fallback source", lDuty: "Radio duty cycle (last minute)",
+    pAlt: "switched to fallback source", pMissed: "missed announcement", pOk: "image verified",
+    iRange: "Range graph", iTxIf: "TX / interference range", iDeg: "Mean neighbours", iBrN: "BR neighbours", nodesN: "{0} nodes",
+    iSlotframe: "Unicast slotframe ({0} slots)", iSlotDesc: "Sender-based: a node transmits in slot id mod {0}; the channel offset follows the receiver (id mod {1} + {2}).",
+    iActive: "Active parent→child links", iConf: "Conflicting link pairs",
+    iJoined: "With parent", iNoParent: "No parent", iLoops: "Nodes in loops", iDepth: "Deepest route",
+    iNoNet: "This run has no NET log, so the RPL state is known only during the update (STATUS lines).",
+    iRouteUp: "Node {0} → BR route (upward)", iLoopMark: "loop", iNoRoot: "does not reach the root", iNoPar: "no parent",
+    iRouteDown: "Downward routes via node {0} (storing, {1} destinations)",
+    iDiss: "Dissemination", iIdle: "No announcement yet", iRecv: "Receiving", iDone: "Verified", iEnded: "Back to normal (END)", iOnAlt: "On fallback source",
+    iStart: "Update started", iRecent: "Recent events", iNoEvYet: "No events yet",
+    iRadio: "Radio usage", iMeanDuty: "Mean duty cycle", iTop: "Top consumers",
+    "ev.update": "entered update mode", "ev.image_ok": "image CRC32 verified", "ev.end": "back to normal (END)", "ev.alt_source": "switched to fallback source →",
+    "ev.missed_announce": "missed the announcement, sent ANN_REQ", "ev.all_done": "BR: ALL DONE", "ev.wd_drop": "watchdog dropped a packet",
+    noData: "No data", spPages: "pages", spRadio: "radio ‰", clickNode: "Click a node on the map.",
+    "ph.idle": "no announcement / normal", "ph.active": "update mode", "ph.done": "image verified", "ph.ended": "back to normal", "ph.source": "image source (BR)",
+    nodeN: "Node #{0}", nPos: "Position", nHop: "Hops (range)", nNbr: "Neighbours in range", nCell: "Tx cell (ts·ch)", nParent: "Parent", none: "none", noDataL: "no data",
+    nIpv6: "IPv6 neighbours / routes", nPages: "Pages", nTo: "Timeouts / NOTREADY", nReq: "REQs in / chunks sent", nSw: "Source switches", nNow: "now #{0}",
+    nQ: "Free queuebufs", nRadio: "Radio Rx / Tx", nCrc: "CRC errors / parity repairs", nEvents: "Events", nNoEv: "No events",
+    otaPlus: "OTA +{0}", otaIn: "OTA in {0}", trStart: "OTA starts", tParent: "parent", tPages: "pages"
+  },
+  tr: {
+    title: "OTA Ağ Gözlemcisi", run: "Koşu", layer: "Katman", speed: "Hız", mapAria: "Düğüm haritası", timeAria: "Simülasyon zamanı",
+    optLinks: "Menzil bağlantıları", optParents: "Ebeveyn okları", optLabels: "Düğüm numaraları", optRings: "Seçili düğüm menzili",
+    play: "Oynat", pause: "Duraklat",
+    "phy.tab": "Fiziksel", "phy.name": "Fiziksel katman", "phy.hint": "UDGM menzil grafiği. Renk: BR'ye hop uzaklığı (menzil grafiğinde en kısa yol).",
+    "mac.tab": "MAC", "mac.name": "MAC / TSCH", "mac.hint": "Orchestra gönderici tabanlı hücreler. Renk: düğümün Tx timeslot'u. Ok etiketi: hücre (ts·ch); kırmızı: girişim menzilinde aynı hücreyi kullanan linkler.",
+    "rpl.tab": "RPL", "rpl.name": "Ağ katmanı (RPL)", "rpl.hint": "Tercihli ebeveyn okları ve rank. Kırmızı halka: ebeveynsiz; mor: döngü. Seçili düğüm için köke rota ve alt ağaç.",
+    "ota.tab": "OTA", "ota.name": "Uygulama (OTA)", "ota.hint": "Renk: doğrulanmış sayfa oranı. Halka: faz. Turuncu kesikli ok: yedek kaynak (ebeveyn dışı komşu).",
+    "nrg.tab": "Enerji", "nrg.name": "Enerji (Energest)", "nrg.hint": "Renk: son dakikadaki radyo görev döngüsü (Tx + Rx, ‰).",
+    dsSub: "{0} düğüm · {1} KB imaj · TX {2} m / girişim {3} m", dsRx: " · alım başarısı %{0}", dsBit: " · bit hatası %{0}", dsSeed: " · tohum {0}",
+    scale: "{0} m · TX menzili",
+    sVerified: "doğrulanan", sActive: "aktif", sNoAnn: "duyuru yok", sAlt: "yedek kaynak", sNoParent: "ebeveynsiz", sLoop: "döngüde",
+    lHop: "BR'ye hop uzaklığı", hops: "{0} hop", lSlot: "Tx timeslot (id mod {0})", lPC: "ebeveyn→çocuk, etiket ts·ch", lConf: "hücre çakışması",
+    lRoute: "köke rota", lSub: "alt ağaç", lNoParent: "ebeveynsiz", lLoop: "döngü", lPages: "Doğrulanmış sayfa", pagesN: "{0} sayfa",
+    lRecv: "alıyor", lDone: "doğrulandı", lNoAnn: "duyuru almadı", lAlt: "yedek kaynak", lDuty: "Radyo görev döngüsü (son dakika)",
+    pAlt: "yedek kaynağa geçti", pMissed: "duyuruyu kaçırdı", pOk: "imaj doğrulandı",
+    iRange: "Menzil grafiği", iTxIf: "TX / girişim menzili", iDeg: "Ortalama komşu", iBrN: "BR komşusu", nodesN: "{0} düğüm",
+    iSlotframe: "Unicast slotframe ({0} slot)", iSlotDesc: "Gönderici tabanlı: düğüm, id mod {0} slotunda gönderir; kanal ofseti alıcıya göre (id mod {1} + {2}).",
+    iActive: "Aktif ebeveyn→çocuk linki", iConf: "Çakışan link çifti",
+    iJoined: "Ebeveyni olan", iNoParent: "Ebeveynsiz", iLoops: "Döngüdeki düğüm", iDepth: "En derin rota",
+    iNoNet: "Bu koşuda NET logu yok; RPL durumu yalnızca güncelleme süresince (STATUS satırları) biliniyor.",
+    iRouteUp: "Düğüm {0} → BR rotası (yukarı)", iLoopMark: "döngü", iNoRoot: "köke ulaşmıyor", iNoPar: "ebeveyn yok",
+    iRouteDown: "Düğüm {0} üzerinden aşağı rotalar (storing, {1} hedef)",
+    iDiss: "Yayım durumu", iIdle: "Duyuru almamış", iRecv: "Alıyor", iDone: "Doğrulandı", iEnded: "Normale döndü (END)", iOnAlt: "Yedek kaynakta",
+    iStart: "Güncelleme başlangıcı", iRecent: "Son olaylar", iNoEvYet: "Henüz olay yok",
+    iRadio: "Radyo kullanımı", iMeanDuty: "Ortalama görev döngüsü", iTop: "En çok harcayan",
+    "ev.update": "güncelleme moduna girdi", "ev.image_ok": "imaj CRC32 doğrulandı", "ev.end": "normale döndü (END)", "ev.alt_source": "yedek kaynağa geçti →",
+    "ev.missed_announce": "duyuruyu kaçırdı, ANN_REQ gönderdi", "ev.all_done": "BR: ALL DONE", "ev.wd_drop": "bekçi paket düşürdü",
+    noData: "Veri yok", spPages: "sayfa", spRadio: "radyo ‰", clickNode: "Haritada bir düğüme tıklayın.",
+    "ph.idle": "duyuru yok / normal", "ph.active": "güncelleme modu", "ph.done": "imaj doğrulandı", "ph.ended": "normale döndü", "ph.source": "imaj kaynağı (BR)",
+    nodeN: "Düğüm #{0}", nPos: "Konum", nHop: "Hop (menzil)", nNbr: "Menzildeki komşu", nCell: "Tx hücresi (ts·ch)", nParent: "Ebeveyn", none: "yok", noDataL: "veri yok",
+    nIpv6: "IPv6 komşu / rota", nPages: "Sayfa", nTo: "Zaman aşımı / NOTREADY", nReq: "Gelen REQ / gönderilen parça", nSw: "Kaynak değişimi", nNow: "şu an #{0}",
+    nQ: "Boş queuebuf", nRadio: "Radyo Rx / Tx", nCrc: "CRC hatası / parity onarımı", nEvents: "Olaylar", nNoEv: "Olay yok",
+    otaPlus: "OTA +{0}", otaIn: "OTA'ya {0}", trStart: "OTA başlar", tParent: "ebeveyn", tPages: "sayfa"
+  }
+};
+let LANG = "en";
+function T(k, ...a) { let s = I18N[LANG][k] ?? I18N.en[k] ?? k; a.forEach((v, i) => { s = s.split("{" + i + "}").join(v); }); return s; }
+function dsLabel(d) { const p = String(d.label).split("|"); return (LANG === "tr" && p[1] ? p[1] : p[0]).trim(); }
+function applyStatic() {
+  document.documentElement.lang = LANG;
+  for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = T(el.dataset.i18n);
+  for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", T(el.dataset.i18nAria));
+  for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", b.dataset.lang === LANG);
+  $("play").setAttribute("aria-label", T(st.playing ? "pause" : "play"));
+  const cur = $("ds").value;
+  $("ds").innerHTML = DATA.datasets.map((d, i) => `<option value="${i}">${dsLabel(d)}</option>`).join("");
+  $("ds").value = cur || "0";
+  $("tabs").innerHTML = LAYERS.map(l => `<button role="tab" data-id="${l}" aria-selected="${l === st.layer}">${T(l + ".tab")}</button>`).join("");
+}
+function setLang(l) {
+  LANG = I18N[l] ? l : "en";
+  try { localStorage.setItem("otaviz.lang", LANG); } catch (e) {}
+  applyStatic();
+  if (D) { setSub(); buildMap(); drawTrack(); setLayer(st.layer); }
+}
+
+const LAYERS = ["phy", "mac", "rpl", "ota", "nrg"];
+const st = { ds: 0, t: 0, layer: "rpl", sel: 1, playing: false, speed: 60, last: 0 };
+let D, NODES, BYID, HOPS, NEIGH, T_END, CSS = {};
+const $ = (id) => document.getElementById(id);
+const SVGNS = "http://www.w3.org/2000/svg";
+
+/* ---------- colours ---------- */
+function readCss() {
+  const cs = getComputedStyle(document.documentElement);
+  for (const k of ["ink","muted","line","grid","accent","good","warn","bad","alt","violet","ramp-0","ramp-1","ramp-2","heat-0","heat-1","heat-2","cat-l","cat-s","node-stroke","panel"])
+    CSS[k] = cs.getPropertyValue("--" + k).trim();
+}
+function hex2rgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map(c => c + c).join(""); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, f) { const A = hex2rgb(a), B = hex2rgb(b); return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * f)).join(",") + ")"; }
+function ramp3(c0, c1, c2, f) { f = Math.max(0, Math.min(1, f)); return f < .5 ? mix(c0, c1, f * 2) : mix(c1, c2, (f - .5) * 2); }
+const seq = (f) => ramp3(CSS["ramp-0"], CSS["ramp-1"], CSS["ramp-2"], f);
+const heat = (f) => ramp3(CSS["heat-0"], CSS["heat-1"], CSS["heat-2"], f);
+const cat = (i, n) => `hsl(${Math.round((i * 360 / n + 200) % 360)} ${CSS["cat-s"]} ${CSS["cat-l"]})`;
+
+/* ---------- time series helpers ---------- */
+function lastBefore(arr, t) {
+  if (!arr || !arr.length || arr[0][0] > t) return null;
+  let lo = 0, hi = arr.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (arr[m][0] <= t) lo = m; else hi = m - 1; }
+  return arr[lo];
+}
+const fmt = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(x).padStart(2, "0"); };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const tsOf = (id) => id % ORC.unicast_period;
+const chOf = (id) => id % (ORC.ch_max - ORC.ch_min + 1) + ORC.ch_min;
+
+function phaseAt(id, t) {
+  let ph = "idle";
+  for (const e of D._evById[id] || []) { if (e[0] > t) break;
+    if (e[2] === "update") ph = "active"; else if (e[2] === "image_ok") ph = "done"; else if (e[2] === "end") ph = "ended"; }
+  if (id === ORC.br && ph === "active") ph = "source";
+  return ph;
+}
+function netAt(id, t) {
+  const n = lastBefore(D.net[id], t), s = lastBefore(D.status[id], t);
+  const nT = n ? n[0] : -1, sT = s ? s[0] : -1;
+  if (nT < 0 && sT < 0) return null;
+  if (nT >= sT) return { parent: n[5], rank: n[4], nbrs: n[2], routes: n[3], assoc: n[1], t: nT, src: "NET" };
+  return { parent: s[3], rank: s[6], t: sT, src: "STATUS" };
+}
+function pagesAt(id, t) {
+  const total = D._pagesTotal;
+  if (id === ORC.br) return phaseAt(id, t) === "idle" ? 0 : total;
+  const ph = phaseAt(id, t);
+  if (ph === "done" || (ph === "ended" && D._imageOk[id] !== undefined && D._imageOk[id] <= t)) return total;
+  if (ph === "idle") return 0;
+  let p = 0; const s = lastBefore(D.status[id], t), g = lastBefore(D.progress[id], t);
+  if (s && s[0] >= D._updAt(id)) p = Math.max(p, s[1]);
+  if (g && g[0] >= D._updAt(id)) p = Math.max(p, g[1]);
+  return p;
+}
+function altAt(id, t) {
+  const s = lastBefore(D.status[id], t);
+  if (!s || !s[4]) return 0;
+  let src = 0; for (const e of D._evById[id] || []) { if (e[0] > t) break; if (e[2] === "alt_source") src = e[3]; }
+  return src;
+}
+function dutyAt(id, t) { const e = lastBefore(D.energy[id], t); return e ? { tx: e[1], rx: e[2], sum: e[1] + e[2], t: e[0] } : null; }
+
+/* ---------- dataset preparation ---------- */
+function setSub() {
+  const m = D.meta;
+  $("dsSub").textContent = T("dsSub", NODES.length, m.image_kb, m.range, m.interference) +
+    (m.rx_ratio < 1 ? T("dsRx", Math.round(m.rx_ratio * 100)) : "") + (m.biterr ? T("dsBit", m.biterr / 100) : "") + T("dsSeed", m.seed);
+}
+function prepare(i) {
+  D = DATA.datasets[i];
+  NODES = D.nodes; BYID = {}; NODES.forEach(n => BYID[n.id] = n);
+  T_END = Math.ceil(D.t_end);
+  const R = D.meta.range;
+  NEIGH = {}; NODES.forEach(a => NEIGH[a.id] = NODES.filter(b => b !== a && dist(a, b) <= R).map(b => b.id));
+  HOPS = { [ORC.br]: 0 }; const q = [ORC.br];
+  while (q.length) { const a = q.shift(); for (const b of NEIGH[a]) if (HOPS[b] === undefined) { HOPS[b] = HOPS[a] + 1; q.push(b); } }
+  D._evById = {}; D._imageOk = {}; D._update = {};
+  for (const e of D.events) { (D._evById[e[1]] = D._evById[e[1]] || []).push(e);
+    if (e[2] === "image_ok" && D._imageOk[e[1]] === undefined) D._imageOk[e[1]] = e[0];
+    if (e[2] === "update" && D._update[e[1]] === undefined) D._update[e[1]] = e[0]; }
+  D._updAt = (id) => D._update[id] ?? Infinity;
+  let tot = 0; for (const k in D.status) for (const s of D.status[k]) tot = Math.max(tot, s[2]);
+  D._pagesTotal = tot || Math.ceil(D.meta.image_kb);
+  $("time").max = T_END; st.t = Math.min(st.t || (D.t_update ? Math.round(D.t_update + 240) : T_END), T_END);
+  $("time").value = st.t;
+  setSub(); buildMap(); drawTrack();
+}
+
+/* ---------- map ---------- */
+let VB, G = {};
+function buildMap() {
+  const svg = $("map"); svg.innerHTML = "";
+  const xs = NODES.map(n => n.x), ys = NODES.map(n => n.y);
+  const pad = 14, minx = Math.min(...xs) - pad, miny = Math.min(...ys) - pad;
+  const w = Math.max(...xs) - minx + pad, h = Math.max(...ys) - miny + pad, s = Math.max(w, h);
+  VB = { x: minx - (s - w) / 2, y: miny - (s - h) / 2 - 10, s: s + 10 };
+  svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.s} ${VB.s}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  for (const k of ["grid", "rings", "links", "edges", "pulses", "nodes", "labels"]) { G[k] = document.createElementNS(SVGNS, "g"); svg.appendChild(G[k]); }
+  const defs = document.createElementNS(SVGNS, "defs");
+  defs.innerHTML = ["ink", "accent", "alt", "bad", "violet", "muted", "sub"].map(c =>
+    `<marker id="arr-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--${c})"/></marker>`).join("");
+  svg.prepend(defs);
+  // metre grid every 25 m + scale bar
+  let gh = ""; const g0x = Math.floor(VB.x / 25) * 25, g0y = Math.floor(VB.y / 25) * 25;
+  for (let x = g0x; x <= VB.x + VB.s; x += 25) gh += `<line x1="${x}" y1="${VB.y}" x2="${x}" y2="${VB.y + VB.s}"/>`;
+  for (let y = g0y; y <= VB.y + VB.s; y += 25) gh += `<line x1="${VB.x}" y1="${y}" x2="${VB.x + VB.s}" y2="${y}"/>`;
+  const sx = VB.x + VB.s - 8 - D.meta.range, sy = VB.y + VB.s - 6;
+  gh += `<g stroke="var(--muted)" stroke-width=".5"><line x1="${sx}" y1="${sy}" x2="${sx + D.meta.range}" y2="${sy}"/><line x1="${sx}" y1="${sy - 1.5}" x2="${sx}" y2="${sy + 1.5}"/><line x1="${sx + D.meta.range}" y1="${sy - 1.5}" x2="${sx + D.meta.range}" y2="${sy + 1.5}"/></g>` +
+        `<text x="${sx + D.meta.range / 2}" y="${sy - 2.2}" text-anchor="middle" font-size="3.2" fill="var(--muted)" stroke="none" font-family="var(--font-mono)">${T("scale", D.meta.range)}</text>`;
+  G.grid.innerHTML = gh; G.grid.setAttribute("stroke", "var(--grid)"); G.grid.setAttribute("stroke-width", ".35");
+  G.nodes.innerHTML = NODES.map(n => `<circle data-id="${n.id}" cx="${n.x}" cy="${n.y}" r="${n.id === ORC.br ? 4.4 : 3.3}" stroke-width=".55"/>`).join("");
+  G.labels.innerHTML = NODES.map(n => `<text data-id="${n.id}" x="${n.x}" y="${n.y + 1.15}" text-anchor="middle" font-size="${n.id === ORC.br ? 3.2 : 2.9}" font-family="var(--font-mono)" pointer-events="none">${n.id === ORC.br ? "BR" : n.id}</text>`).join("");
+  G.nodes.style.cursor = "pointer";
+}
+
+function arrow(a, b, color, opts = {}) {
+  const A = BYID[a], B = BYID[b]; if (!A || !B) return "";
+  const ra = a === ORC.br ? 4.4 : 3.3, rb = b === ORC.br ? 4.4 : 3.3, d = dist(A, B) || 1;
+  const ux = (B.x - A.x) / d, uy = (B.y - A.y) / d;
+  const x1 = A.x + ux * ra, y1 = A.y + uy * ra, x2 = B.x - ux * (rb + .6), y2 = B.y - uy * (rb + .6);
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--${color})" stroke-width="${opts.w || .7}" ${opts.dash ? `stroke-dasharray="${opts.dash}"` : ""} marker-end="url(#arr-${color})" opacity="${opts.op ?? .9}"/>` +
+    (opts.label ? `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - .8}" font-size="2.3" text-anchor="middle" fill="var(--${color})" font-family="var(--font-mono)" stroke="var(--panel)" stroke-width=".7" paint-order="stroke">${opts.label}</text>` : "");
+}
+
+/* ---------- per-time model ---------- */
+function model(t) {
+  const M = { net: {}, parent: {}, children: {}, loops: new Set(), detached: new Set() };
+  for (const n of NODES) {
+    const r = netAt(n.id, t); M.net[n.id] = r;
+    const p = r && r.rank !== 65535 ? r.parent : 0;
+    if (n.id !== ORC.br && r && !p) M.detached.add(n.id);
+    if (p) { M.parent[n.id] = p; (M.children[p] = M.children[p] || []).push(n.id); }
+  }
+  for (const n of NODES) { // loop detection
+    const seen = []; let c = n.id;
+    while (c && M.parent[c] && !seen.includes(c)) { seen.push(c); c = M.parent[c]; }
+    if (c && seen.includes(c)) { let x = c; do { M.loops.add(x); x = M.parent[x]; } while (x !== c); }
+  }
+  return M;
+}
+function routeUp(M, id) { const path = [id]; let c = id; while (M.parent[c] && path.length < 60) { c = M.parent[c]; if (path.includes(c)) { path.push(c); path.loop = true; break; } path.push(c); } return path; }
+function subtree(M, id) { const out = []; const q = [...(M.children[id] || [])]; while (q.length) { const c = q.shift(); if (out.includes(c) || c === id) continue; out.push(c); q.push(...(M.children[c] || [])); } return out; }
+
+/* ---------- render ---------- */
+function render() {
+  const t = st.t, M = model(t), L = st.layer, sel = st.sel;
+  const showLinks = $("optLinks").checked || L === "phy", showPar = $("optParents").checked;
+  let lh = "";
+  if (showLinks) { const done = new Set();
+    for (const a of NODES) for (const b of NEIGH[a.id]) { const k = Math.min(a.id, b) + "-" + Math.max(a.id, b); if (done.has(k)) continue; done.add(k);
+      const B = BYID[b], hl = sel && (a.id === sel || b === sel);
+      lh += `<line x1="${a.x}" y1="${a.y}" x2="${B.x}" y2="${B.y}" stroke="var(--${hl ? "accent" : "line"})" stroke-width="${hl ? .55 : .35}"/>`; } }
+  G.links.innerHTML = lh;
+  let rh = "";
+  if (sel && $("optRings").checked && BYID[sel]) { const n = BYID[sel];
+    rh = `<circle cx="${n.x}" cy="${n.y}" r="${D.meta.interference}" fill="none" stroke="var(--muted)" stroke-width=".35" stroke-dasharray="1.5 1.5"/>` +
+         `<circle cx="${n.x}" cy="${n.y}" r="${D.meta.range}" fill="color-mix(in srgb, var(--accent) 7%, transparent)" stroke="var(--accent)" stroke-width=".4"/>`; }
+  G.rings.innerHTML = rh;
+
+  let eh = ""; const conflicts = [];
+  const route = sel ? routeUp(M, sel) : [], sub = sel ? subtree(M, sel) : [];
+  if (L === "mac") {
+    const links = Object.entries(M.parent).map(([c, p]) => ({ p: +p, c: +c, ts: tsOf(+p), ch: chOf(+c) }));
+    for (let i = 0; i < links.length; i++) for (let j = i + 1; j < links.length; j++) { const a = links[i], b = links[j];
+      if (a.p === b.p || a.ts !== b.ts || a.ch !== b.ch) continue;
+      if (dist(BYID[b.p], BYID[a.c]) <= D.meta.interference || dist(BYID[a.p], BYID[b.c]) <= D.meta.interference) { a.bad = b.bad = true; conflicts.push([a, b]); } }
+    D._conflicts = conflicts;
+    if (showPar) for (const l of links) eh += arrow(l.p, l.c, l.bad ? "bad" : "ink", { label: `${l.ts}·${l.ch}`, op: sel && l.p !== sel && l.c !== sel ? .35 : .9, w: l.bad ? .9 : .6 });
+  } else if (L === "ota") {
+    for (const n of NODES) { const a = altAt(n.id, t), ph = phaseAt(n.id, t);
+      if (a && ph === "active") eh += arrow(a, n.id, "alt", { dash: "1.6 1", w: .8 });
+      else if (showPar && M.parent[n.id] && ph === "active") eh += arrow(M.parent[n.id], n.id, "accent", { w: .7 });
+      else if (showPar && M.parent[n.id]) eh += arrow(n.id, M.parent[n.id], "muted", { w: .4, op: .5 }); }
+  } else if (showPar) {
+    for (const [c, p] of Object.entries(M.parent)) { const ci = +c, onRoute = route.includes(ci) && route[route.indexOf(ci) + 1] === p;
+      const inLoop = M.loops.has(ci) && M.loops.has(p), inSub = sub.includes(ci) && (M.parent[ci] === sel || sub.includes(p));
+      const col = inLoop ? "violet" : onRoute ? "accent" : inSub ? "sub" : "ink";
+      eh += arrow(ci, p, col, { w: onRoute || inLoop ? 1 : .55, op: sel && !onRoute && !inSub && !inLoop && L === "rpl" ? .35 : .85 }); }
+  }
+  G.edges.innerHTML = eh;
+
+  // pulses: events in the last 20 s
+  let ph = "";
+  for (const e of D.events) { if (e[0] > t) break; if (t - e[0] > 20) continue; const n = BYID[e[1]]; if (!n) continue;
+    const c = { alt_source: "alt", missed_announce: "violet", image_ok: "good", wd_drop: "bad" }[e[2]]; if (!c) continue;
+    ph += `<circle class="pulse" cx="${n.x}" cy="${n.y}" r="5.6" fill="none" stroke="var(--${c})" stroke-width=".6"/>`; }
+  G.pulses.innerHTML = ph;
+
+  let maxRank = 256; for (const n of NODES) { const r = M.net[n.id]; if (r && r.rank !== 65535) maxRank = Math.max(maxRank, r.rank); }
+  let maxDuty = 1; for (const n of NODES) { const d = dutyAt(n.id, t); if (d) maxDuty = Math.max(maxDuty, d.sum); }
+  const maxHop = Math.max(...Object.values(HOPS));
+  for (const c of G.nodes.children) { const id = +c.dataset.id; let fill = CSS.panel, stroke = CSS["node-stroke"], sw = .55, dash = "";
+    const r = M.net[id];
+    if (L === "phy") fill = seq(HOPS[id] === undefined ? 1 : HOPS[id] / Math.max(1, maxHop));
+    else if (L === "mac") fill = cat(tsOf(id), ORC.unicast_period);
+    else if (L === "rpl") { if (!r) fill = CSS.panel; else if (id === ORC.br) fill = seq(0); else if (r.rank === 65535) fill = CSS.panel; else fill = seq((r.rank - 128) / Math.max(1, maxRank - 128));
+      if (M.detached.has(id)) { stroke = CSS.bad; sw = 1.1; } if (M.loops.has(id)) { stroke = CSS.violet; sw = 1.2; } }
+    else if (L === "ota") { const ph2 = phaseAt(id, t); fill = ph2 === "idle" ? CSS.panel : seq(pagesAt(id, t) / D._pagesTotal);
+      stroke = { idle: CSS.muted, active: CSS.accent, done: CSS.good, ended: CSS.good, source: CSS.accent }[ph2]; sw = ph2 === "idle" ? .5 : 1; if (ph2 === "idle") dash = "1 .8"; }
+    else if (L === "nrg") { const d = dutyAt(id, t); fill = d ? heat(d.sum / maxDuty) : CSS.panel; }
+    if (id === sel) { stroke = CSS.ink; sw = Math.max(sw, 1.3); }
+    c.setAttribute("fill", fill); c.setAttribute("stroke", stroke); c.setAttribute("stroke-width", sw); c.setAttribute("stroke-dasharray", dash); }
+  for (const tx of G.labels.children) { const id = +tx.dataset.id, c = G.nodes.querySelector(`[data-id="${id}"]`);
+    tx.style.display = $("optLabels").checked ? "" : "none"; tx.setAttribute("fill", textOn(c.getAttribute("fill"))); }
+
+  renderSummary(M); renderLegend(maxRank, maxDuty, maxHop); renderLayerInfo(M, route, sub); renderNode(M); renderClock();
+  st._M = M;
+}
+function textOn(fill) { if (fill.startsWith("hsl")) return "#fff"; const m = fill.match(/\d+/g); if (!m || m.length < 3) return CSS.ink; const [r, g, b] = m.map(Number); return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#14201d" : "#ffffff"; }
+
+function renderSummary(M) {
+  const t = st.t; let done = 0, act = 0, idle = 0, alt = 0;
+  for (const n of NODES) { if (n.id === ORC.br) continue; const ph = phaseAt(n.id, t);
+    if (ph === "done" || (ph === "ended" && D._imageOk[n.id] <= t)) done++; else if (ph === "active") act++; else if (ph === "idle") idle++; if (altAt(n.id, t)) alt++; }
+  const tot = NODES.length - 1;
+  $("summary").innerHTML = `<span class="chip good">${T("sVerified")} <b>${done}/${tot}</b></span><span class="chip">${T("sActive")} <b>${act}</b></span>` +
+    (idle && D.t_update && t > D.t_update ? `<span class="chip warn">${T("sNoAnn")} <b>${idle}</b></span>` : "") +
+    (alt ? `<span class="chip warn">${T("sAlt")} <b>${alt}</b></span>` : "") +
+    (M.detached.size ? `<span class="chip bad">${T("sNoParent")} <b>${M.detached.size}</b></span>` : "") +
+    (M.loops.size ? `<span class="chip bad">${T("sLoop")} <b>${M.loops.size}</b></span>` : "");
+}
+
+function renderLegend(maxRank, maxDuty, maxHop) {
+  const L = st.layer, gb = (f) => `linear-gradient(90deg, ${f(0)}, ${f(.5)}, ${f(1)})`;
+  let h = "";
+  if (L === "phy") h = `<span class="eyebrow">${T("lHop")}</span><div class="bar" style="background:${gb(seq)}"></div><div class="scale"><span>0</span><span>${T("hops", maxHop)}</span></div>`;
+  else if (L === "mac") h = `<span class="eyebrow">${T("lSlot", ORC.unicast_period)}</span><div class="bar" style="background:linear-gradient(90deg,${[...Array(ORC.unicast_period).keys()].map(i => cat(i, ORC.unicast_period)).join(",")})"></div><div class="scale"><span>0</span><span>${ORC.unicast_period - 1}</span></div><div class="sw"><span><i class="line"></i> ${T("lPC")}</span><span><i class="line" style="border-color:var(--bad)"></i> ${T("lConf")}</span></div>`;
+  else if (L === "rpl") h = `<span class="eyebrow">RPL rank</span><div class="bar" style="background:${gb(seq)}"></div><div class="scale"><span>128 (BR)</span><span>${maxRank}</span></div><div class="sw"><span><i class="line" style="border-color:var(--accent)"></i> ${T("lRoute")}</span><span><i class="line" style="border-color:var(--sub)"></i> ${T("lSub")}</span><span><i style="border:2px solid var(--bad)"></i> ${T("lNoParent")}</span><span><i style="border:2px solid var(--violet)"></i> ${T("lLoop")}</span></div>`;
+  else if (L === "ota") h = `<span class="eyebrow">${T("lPages")}</span><div class="bar" style="background:${gb(seq)}"></div><div class="scale"><span>0</span><span>${T("pagesN", D._pagesTotal)}</span></div><div class="sw"><span><i style="border:2px solid var(--accent)"></i> ${T("lRecv")}</span><span><i style="border:2px solid var(--good)"></i> ${T("lDone")}</span><span><i style="border:1px dashed var(--muted)"></i> ${T("lNoAnn")}</span><span><i class="dash"></i> ${T("lAlt")}</span></div>`;
+  else h = `<span class="eyebrow">${T("lDuty")}</span><div class="bar" style="background:${gb(heat)}"></div><div class="scale"><span>0 ‰</span><span>${maxDuty} ‰</span></div>`;
+  h += `<div class="sw small muted"><span><i style="border:2px solid var(--alt)"></i> ${T("pAlt")}</span><span><i style="border:2px solid var(--violet)"></i> ${T("pMissed")}</span><span><i style="border:2px solid var(--good)"></i> ${T("pOk")}</span></div>`;
+  $("legend").innerHTML = h;
+}
+
+function renderLayerInfo(M, route, sub) {
+  const L = st.layer, t = st.t; let h = "";
+  if (L === "phy") { const hist = {}; for (const n of NODES) { const k = HOPS[n.id] ?? "—"; hist[k] = (hist[k] || 0) + 1; }
+    const deg = NODES.map(n => NEIGH[n.id].length), avg = deg.reduce((a, b) => a + b, 0) / deg.length;
+    h = `<h2>${T("iRange")}</h2><dl class="kv"><dt>${T("iTxIf")}</dt><dd>${D.meta.range} / ${D.meta.interference} m</dd><dt>${T("iDeg")}</dt><dd>${avg.toFixed(1)}</dd><dt>${T("iBrN")}</dt><dd>${NEIGH[ORC.br].length}</dd>` +
+      Object.keys(hist).sort((a, b) => a - b).map(k => `<dt>${T("hops", k)}</dt><dd>${T("nodesN", hist[k])}</dd>`).join("") + `</dl>`;
+  } else if (L === "mac") {
+    const cols = [...Array(ORC.unicast_period).keys()].map(s => NODES.filter(n => tsOf(n.id) === s));
+    const conf = D._conflicts || [];
+    h = `<h2>${T("iSlotframe", ORC.unicast_period)}</h2><p class="small muted" style="margin:0">${T("iSlotDesc", ORC.unicast_period, ORC.ch_max - ORC.ch_min + 1, ORC.ch_min)}</p>` +
+      `<div class="slot-table">${cols.map((c, s) => `<div class="col"><span class="hd">${s}</span>${c.map(n => `<span class="cell${n.id === st.sel ? " sel" : ""}" style="background:${cat(s, ORC.unicast_period)}">${n.id === ORC.br ? "BR" : n.id}</span>`).join("")}</div>`).join("")}</div>` +
+      `<dl class="kv"><dt>${T("iActive")}</dt><dd>${Object.keys(M.parent).length}</dd><dt>${T("iConf")}</dt><dd>${conf.length}</dd></dl>` +
+      (conf.length ? `<ul class="evlist">${conf.slice(0, 12).map(([a, b]) => `<li><span class="t">${a.ts}·${a.ch}</span><span>${a.p}→${a.c} ⟂ ${b.p}→${b.c}</span></li>`).join("")}</ul>` : "");
+  } else if (L === "rpl") {
+    const joined = Object.keys(M.parent).length; let maxd = 0;
+    for (const n of NODES) { const r = routeUp(M, n.id); if (!r.loop && r[r.length - 1] === ORC.br) maxd = Math.max(maxd, r.length - 1); }
+    const hasNet = Object.keys(D.net).length > 0;
+    h = `<h2>DODAG</h2><dl class="kv"><dt>${T("iJoined")}</dt><dd>${joined}/${NODES.length - 1}</dd><dt>${T("iNoParent")}</dt><dd>${M.detached.size}</dd><dt>${T("iLoops")}</dt><dd>${M.loops.size}</dd><dt>${T("iDepth")}</dt><dd>${T("hops", maxd)}</dd></dl>` +
+      (hasNet ? "" : `<p class="small muted" style="margin:0">${T("iNoNet")}</p>`);
+    if (st.sel) { const s = st.sel;
+      h += `<span class="eyebrow">${T("iRouteUp", s)}</span><div class="route">${route.length > 1 ? route.map(x => x === ORC.br ? "BR" : x).join(" → ") + (route.loop ? "  ⟲ " + T("iLoopMark") : route[route.length - 1] !== ORC.br ? "  ✕ " + T("iNoRoot") : "") : T("iNoPar")}</div>` +
+        `<span class="eyebrow">${T("iRouteDown", s, sub.length)}</span><div class="route">${sub.length ? sub.sort((a, b) => a - b).join(", ") : "—"}</div>`; }
+  } else if (L === "ota") {
+    const cnt = { idle: 0, active: 0, done: 0, ended: 0 }; let altN = 0;
+    for (const n of NODES) { if (n.id === ORC.br) continue; const ph = phaseAt(n.id, t); cnt[ph] = (cnt[ph] || 0) + 1; if (altAt(n.id, t)) altN++; }
+    const recent = D.events.filter(e => e[0] <= t && ["alt_source", "missed_announce", "image_ok", "all_done", "end"].includes(e[2])).slice(-14).reverse();
+    h = `<h2>${T("iDiss")}</h2><dl class="kv"><dt>${T("iIdle")}</dt><dd>${cnt.idle}</dd><dt>${T("iRecv")}</dt><dd>${cnt.active}</dd><dt>${T("iDone")}</dt><dd>${cnt.done}</dd><dt>${T("iEnded")}</dt><dd>${cnt.ended}</dd><dt>${T("iOnAlt")}</dt><dd>${altN}</dd>` +
+      (D.t_update ? `<dt>${T("iStart")}</dt><dd>${fmt(D.t_update)}</dd>` : "") + (D.t_alldone ? `<dt>BR ALL DONE</dt><dd>${fmt(D.t_alldone)} (+${fmt(D.t_alldone - D.t_update)})</dd>` : "") + `</dl>` +
+      `<span class="eyebrow">${T("iRecent")}</span><ul class="evlist">${recent.map(evRow).join("") || `<li class="empty">${T("iNoEvYet")}</li>`}</ul>`;
+  } else {
+    const arr = NODES.map(n => ({ id: n.id, d: dutyAt(n.id, t) })).filter(x => x.d).sort((a, b) => b.d.sum - a.d.sum);
+    const avg = arr.length ? arr.reduce((a, b) => a + b.d.sum, 0) / arr.length : 0;
+    h = `<h2>${T("iRadio")}</h2><dl class="kv"><dt>${T("iMeanDuty")}</dt><dd>${avg.toFixed(1)} ‰</dd></dl><span class="eyebrow">${T("iTop")}</span><ul class="evlist">${arr.slice(0, 8).map(x => `<li><span class="t">${x.id === ORC.br ? "BR" : "#" + x.id}</span><span class="mono">Rx ${x.d.rx} ‰ · Tx ${x.d.tx} ‰</span></li>`).join("")}</ul>`;
+  }
+  $("layerInfo").innerHTML = h;
+}
+function evRow(e) { return `<li><span class="t">${fmt(e[0])}</span><span>${e[1] === ORC.br ? "BR" : "#" + e[1]} ${T("ev." + e[2])}${e[2] === "alt_source" ? " #" + e[3] : ""}</span></li>`; }
+
+function spark(series, t, opts) {
+  if (!series.length) return `<div class="empty">${T("noData")}</div>`;
+  const W = 300, H = 56, x0 = 0, x1 = T_END, ymax = opts.max ?? Math.max(1, ...series.map(p => p[1])), ymin = opts.min ?? 0;
+  const X = (v) => (v - x0) / (x1 - x0) * W, Y = (v) => H - 4 - (v - ymin) / Math.max(1e-9, ymax - ymin) * (H - 10);
+  let d = ""; series.forEach((p, i) => d += (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1));
+  const area = d + `L${X(series[series.length - 1][0]).toFixed(1)},${H - 4}L${X(series[0][0]).toFixed(1)},${H - 4}Z`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" y1="${H - 4}" x2="${W}" y2="${H - 4}" stroke="var(--line)" stroke-width="1"/>` +
+    `<path d="${area}" fill="var(--${opts.color})" opacity=".14"/><path d="${d}" fill="none" stroke="var(--${opts.color})" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
+    `<line x1="${X(t)}" y1="0" x2="${X(t)}" y2="${H}" stroke="var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke" opacity=".6"/>` +
+    `<text x="4" y="10" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">${opts.label} · max ${ymax}</text></svg>`;
+}
+
+function renderNode(M) {
+  const id = st.sel, t = st.t; if (!id || !BYID[id]) { $("nodePanel").innerHTML = `<div class="empty">${T("clickNode")}</div>`; return; }
+  const n = BYID[id], r = M.net[id], ph = phaseAt(id, t), s = lastBefore(D.status[id], t), e = dutyAt(id, t), stats = D.stats[id];
+  const alt = altAt(id, t);
+  let h = `<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h2>${id === ORC.br ? "Border router (#1)" : T("nodeN", id)}</h2><span class="chip">${T("ph." + ph)}</span></div>` +
+    `<dl class="kv"><dt>${T("nPos")}</dt><dd>${n.x.toFixed(1)}, ${n.y.toFixed(1)} m</dd><dt>${T("nHop")}</dt><dd>${HOPS[id] ?? "—"}</dd><dt>${T("nNbr")}</dt><dd>${NEIGH[id].length}</dd>` +
+    `<dt>${T("nCell")}</dt><dd>${tsOf(id)} · ${chOf(id)}</dd>` +
+    `<dt>${T("nParent")}</dt><dd>${r ? (r.parent ? (r.parent === ORC.br ? "BR" : "#" + r.parent) : T("none")) : T("noDataL")}</dd><dt>Rank</dt><dd>${r ? (r.rank === 65535 ? "∞" : r.rank) : "—"}</dd>` +
+    (r && r.src === "NET" ? `<dt>${T("nIpv6")}</dt><dd>${r.nbrs} / ${r.routes}</dd>` : "") +
+    `<dt>${T("nPages")}</dt><dd>${pagesAt(id, t)} / ${D._pagesTotal}</dd>` +
+    (s ? `<dt>${T("nTo")}</dt><dd>${s[8]} / ${s[9]}</dd><dt>${T("nReq")}</dt><dd>${s[10]} / ${s[11]}</dd><dt>${T("nSw")}</dt><dd>${s[5]}${alt ? " (" + T("nNow", alt) + ")" : ""}</dd><dt>${T("nQ")}</dt><dd>${s[12]}</dd>` : "") +
+    (e ? `<dt>${T("nRadio")}</dt><dd>${e.rx} / ${e.tx} ‰</dd>` : "") +
+    (stats ? `<dt>${T("nCrc")}</dt><dd>${stats.crc_err} / ${stats.parity_fix}</dd>` : "") + `</dl>`;
+  const pages = []; if (id !== ORC.br) { pages.push([D._updAt(id) === Infinity ? 0 : D._updAt(id), 0]);
+    for (const x of D.status[id] || []) pages.push([x[0], x[1]]); for (const x of D.progress[id] || []) pages.push([x[0], x[1]]);
+    if (D._imageOk[id] !== undefined) pages.push([D._imageOk[id], D._pagesTotal]); pages.sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < pages.length; i++) pages[i][1] = Math.max(pages[i][1], pages[i - 1][1]); }
+  const rank = (D.net[id] || D.status[id] || []).map(x => [x[0], D.net[id] ? x[4] : x[6]]).filter(x => x[1] !== 65535);
+  const duty = (D.energy[id] || []).map(x => [x[0], x[1] + x[2]]);
+  h += (id !== ORC.br ? spark(pages, t, { color: "accent", label: T("spPages"), max: D._pagesTotal }) : "") + spark(rank, t, { color: "violet", label: "rank", min: 128 }) + spark(duty, t, { color: "warn", label: T("spRadio") });
+  const evs = (D._evById[id] || []).slice(-12).reverse();
+  h += `<span class="eyebrow">${T("nEvents")}</span><ul class="evlist">${evs.map(evRow).join("") || `<li class="empty">${T("nNoEv")}</li>`}</ul>`;
+  $("nodePanel").innerHTML = h;
+}
+
+function renderClock() {
+  $("clock").textContent = fmt(st.t);
+  $("clockSub").textContent = D.t_update ? (st.t >= D.t_update ? T("otaPlus", fmt(st.t - D.t_update)) : T("otaIn", fmt(D.t_update - st.t))) : "";
+  $("time").value = st.t;
+}
+
+/* ---------- timeline track ---------- */
+function drawTrack() {
+  const cv = $("trackCanvas"), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = 32;
+  cv.width = w * dpr; cv.height = h * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
+  const X = (t) => t / T_END * w, tot = NODES.length - 1;
+  const okNodes = Object.entries(D._imageOk).filter(([k]) => +k !== ORC.br).map(([, v]) => v).sort((a, b) => a - b);
+  c.fillStyle = CSS.grid; c.fillRect(0, h - 1, w, 1);
+  c.beginPath(); c.moveTo(0, h); let n = 0;
+  for (const v of okNodes) { c.lineTo(X(v), h - n / tot * (h - 4)); n++; c.lineTo(X(v), h - n / tot * (h - 4)); }
+  c.lineTo(w, h - n / tot * (h - 4)); c.lineTo(w, h); c.closePath();
+  c.fillStyle = CSS.good; c.globalAlpha = .22; c.fill(); c.globalAlpha = 1; c.strokeStyle = CSS.good; c.lineWidth = 1.2; c.stroke();
+  for (const e of D.events) { const col = { alt_source: CSS.alt, missed_announce: CSS.violet }[e[2]]; if (!col) continue; c.fillStyle = col; c.globalAlpha = .5; c.fillRect(X(e[0]), 0, 1, 5); }
+  c.globalAlpha = 1;
+  const mark = (t, col, txt) => { if (t == null) return; c.fillStyle = col; c.fillRect(X(t), 0, 1.5, h); c.font = "10px " + getComputedStyle(document.body).fontFamily; c.fillText(txt, Math.min(X(t) + 3, w - 60), 12); };
+  mark(D.t_update, CSS.accent, T("trStart")); mark(D.t_alldone, CSS.good, "ALL DONE");
+}
+
+/* ---------- interaction ---------- */
+function setLayer(id) {
+  st.layer = id;
+  for (const b of $("tabs").children) b.setAttribute("aria-selected", b.dataset.id === id);
+  $("layerName").textContent = T(id + ".name"); $("layerHint").textContent = T(id + ".hint");
+  render();
+  try { localStorage.setItem("otaviz.layer", id); } catch (e) {}
+}
+function init() {
+  readCss();
+  try { LANG = localStorage.getItem("otaviz.lang") || "en"; } catch (e) {}
+  if (!I18N[LANG]) LANG = "en";
+  let layer = "rpl"; try { layer = localStorage.getItem("otaviz.layer") || "rpl"; } catch (e) {}
+  st.layer = LAYERS.includes(layer) ? layer : "rpl";
+  applyStatic();
+  for (const b of document.querySelectorAll(".lang button")) b.addEventListener("click", () => setLang(b.dataset.lang));
+  $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setLayer(b.dataset.id); });
+  $("ds").addEventListener("change", () => { st.ds = +$("ds").value; st.t = 0; prepare(st.ds); render(); });
+  $("time").addEventListener("input", () => { st.t = +$("time").value; render(); });
+  $("speed").addEventListener("change", () => st.speed = +$("speed").value);
+  for (const id of ["optLinks", "optParents", "optLabels", "optRings"]) $(id).addEventListener("change", render);
+  $("play").addEventListener("click", togglePlay);
+  const svg = $("map");
+  svg.addEventListener("click", (e) => { const c = e.target.closest("circle[data-id]"); st.sel = c ? +c.dataset.id : null; render(); });
+  svg.addEventListener("mousemove", (e) => { const c = e.target.closest("circle[data-id]"); const tip = $("tip");
+    if (!c) { tip.hidden = true; return; } const id = +c.dataset.id, r = st._M && st._M.net[id];
+    tip.textContent = `${id === ORC.br ? "BR" : "#" + id}  hop ${HOPS[id] ?? "—"}  ts·ch ${tsOf(id)}·${chOf(id)}\n${T("tParent")} ${r && r.parent ? r.parent : "—"}  rank ${r ? (r.rank === 65535 ? "∞" : r.rank) : "—"}\n${T("tPages")} ${pagesAt(id, st.t)}/${D._pagesTotal}`;
+    const box = $("scope").getBoundingClientRect(); tip.style.left = Math.min(e.clientX - box.left + 12, box.width - 200) + "px"; tip.style.top = (e.clientY - box.top + 12) + "px"; tip.hidden = false; });
+  svg.addEventListener("mouseleave", () => $("tip").hidden = true);
+  document.addEventListener("keydown", (e) => { if (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
+    if (e.key === " ") { e.preventDefault(); togglePlay(); } else if (e.key === "ArrowRight") { st.t = Math.min(T_END, st.t + 30); render(); } else if (e.key === "ArrowLeft") { st.t = Math.max(0, st.t - 30); render(); }
+    else if (/^[1-5]$/.test(e.key)) setLayer(LAYERS[+e.key - 1]); });
+  const mq = window.matchMedia("(prefers-color-scheme: dark)"); const re = () => { readCss(); drawTrack(); render(); };
+  mq.addEventListener && mq.addEventListener("change", re);
+  new MutationObserver(re).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.addEventListener("resize", () => drawTrack());
+  prepare(0); setLayer(st.layer);
+}
+function togglePlay() { st.playing = !st.playing; $("play").textContent = st.playing ? "❚❚" : "▶"; $("play").setAttribute("aria-label", T(st.playing ? "pause" : "play"));
+  if (st.playing) { if (st.t >= T_END) st.t = 0; st.last = performance.now(); requestAnimationFrame(tick); } }
+function tick(now) { if (!st.playing) return; const dt = (now - st.last) / 1000; st.last = now; st.t = Math.min(T_END, st.t + dt * st.speed);
+  render(); if (st.t >= T_END) { togglePlay(); return; } requestAnimationFrame(tick); }
+init();
+</script>

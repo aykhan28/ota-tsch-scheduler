@@ -2,7 +2,7 @@
 
 WSN'de border router'a (BR) yeni firmware geldiğinde güncellemenin tüm ağa yayılması,
 düğümlerin güncelleme süresince OTA scheduler'ına geçmesi ve transfer bitince normal
-konfigürasyona dönmesi (görev tanımı: [`todo.md`](todo.md)).
+konfigürasyona dönmesi.
 
 ## 1. Aşama — Cooja simülasyonu (`ota-sim/`)
 

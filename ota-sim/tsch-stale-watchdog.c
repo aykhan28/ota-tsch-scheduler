@@ -47,7 +47,10 @@ link_exists(uint16_t sf_handle, uint16_t timeslot)
     return 0;
   }
   for(l = list_head(sf->links_list); l != NULL; l = list_item_next(l)) {
-    if(l->timeslot == timeslot && (l->link_options & LINK_OPTION_TX)) {
+    /* Timeslot 0xffff is the link-selector wildcard: any Tx link in the
+     * slotframe can carry the packet (see tsch_queue_get_packet_for_nbr()). */
+    if((timeslot == 0xffff || l->timeslot == timeslot) &&
+       (l->link_options & LINK_OPTION_TX)) {
       return 1;
     }
   }

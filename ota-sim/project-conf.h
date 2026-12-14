@@ -40,11 +40,24 @@
 #define TSCH_CONF_EB_PERIOD                    (8 * CLOCK_SECOND)
 #define TSCH_CONF_MAX_EB_PERIOD                (16 * CLOCK_SECOND)
 #define TSCH_CONF_ADAPTIVE_TIMESYNC            1
+/* Orchestra alone may use ~20 links; leave room for the OTA slotframe. */
+#define TSCH_SCHEDULE_CONF_MAX_LINKS           48
 
 /*---------------------------------------------------------------------------*/
 /* Orchestra (baseline "normal" schedule; the OTA scheduler replaces it
  * between ANNOUNCE(UPDATE) and ANNOUNCE(END))                               */
-#if OTA_RPL_STORING
+#if OTA_RPL_STORING && OTA_SCHED_TSCH
+/* OTA scheduler rule (ota-sched-tsch.c): must precede the unicast rule so it
+ * can claim parent->child OTA frames for the OTA slotframe during updates;
+ * it returns 0 for all other traffic. It creates no slotframe at init, so
+ * the Orchestra slotframe handles become EB 0, unicast 2, common 3. */
+struct orchestra_rule;
+extern struct orchestra_rule ota_sched_orchestra_rule;
+#define ORCHESTRA_CONF_RULES { &eb_per_time_source, \
+                               &ota_sched_orchestra_rule, \
+                               &unicast_per_neighbor_rpl_storing, \
+                               &default_common }
+#elif OTA_RPL_STORING
 #define ORCHESTRA_CONF_RULES { &eb_per_time_source, \
                                &unicast_per_neighbor_rpl_storing, \
                                &default_common }

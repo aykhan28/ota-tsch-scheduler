@@ -4,10 +4,12 @@ all: $(CONTIKI_PROJECT)
 CONTIKI ?= ../contiki-ng
 
 PROJECT_SOURCEFILES += ota.c ota-image.c ota-sched-default.c tsch-stale-watchdog.c
-# The TSCH scheduler (implemented separately) can be linked in here; its
-# strong ota_sched_update_begin()/ota_sched_update_end() override the
-# weak defaults in ota-sched-default.c:
-# PROJECT_SOURCEFILES += ota-sched-tsch.c
+# OTA-aware TSCH scheduler: its strong ota_sched_update_begin()/
+# ota_sched_update_end() override the weak defaults in ota-sched-default.c,
+# and its Orchestra rule steers parent->child OTA frames into a dedicated
+# slotframe. Requires OTA_RPL_STORING=1. OTA_SCHED_TSCH=0 builds the
+# unmodified Orchestra baseline.
+OTA_SCHED_TSCH ?= 1
 
 # Image size [KiB] and number of non-BR nodes the BR waits for
 OTA_IMAGE_KB ?= 180
@@ -36,6 +38,10 @@ OTA_RPL_STORING ?= 1
 ifeq ($(OTA_RPL_STORING),1)
   MAKE_ROUTING = MAKE_ROUTING_RPL_CLASSIC
   CFLAGS += -DOTA_RPL_STORING=1
+  ifeq ($(OTA_SCHED_TSCH),1)
+    PROJECT_SOURCEFILES += ota-sched-tsch.c
+    CFLAGS += -DOTA_SCHED_TSCH=1
+  endif
 else
   MAKE_ROUTING = MAKE_ROUTING_RPL_LITE
 endif

@@ -1,42 +1,68 @@
 /*
- * OTA-aware TSCH scheduler, v4: rank-independent parent-ID schedule.
+ * OTA-aware TSCH scheduler, v5: Orchestra-aligned, zero-RX-preemption.
  *
  * Between ANNOUNCE(UPDATE) and ANNOUNCE(END) a dedicated OTA slotframe
- * (handle 10, prime length 11) is added on top of the unmodified Orchestra
- * schedule (EB 397, unicast 17, common 31; 11 is coprime to all three).
+ * (handle 10) is added on top of the unmodified Orchestra schedule.
  * Link-local OTA UDP frames from a parent to one of its RPL children are
- * steered into it by an Orchestra rule; all other traffic, including RPL
- * control and routed DONE messages, stays on Orchestra.
+ * steered into it by an Orchestra rule; all other traffic stays on
+ * Orchestra.
  *
- * Cell placement depends only on static node IDs, never on RPL rank:
+ * Why alignment: when links of different slotframes overlap, TSCH always
+ * selects a link with the TX option over an RX-only link; the slotframe
+ * handle only breaks ties between links with the same TX flag
+ * (tsch_schedule_get_next_active_link()). An OTA TX cell with a queued chunk
+ * therefore preempts any Orchestra RX cell it overlaps, whatever its handle.
+ * v1-v4 used slotframe lengths coprime to Orchestra's, so OTA TX cells
+ * periodically overlapped the parent's Orchestra unicast RX cell and its
+ * children's DAOs / requests / keep-alives were lost (ETX inflation, DODAG
+ * collapse).
  *
- *   primary   ts0 = (3 * id) % 11        ch0 = 2 + (id % 14)
- *   secondary ts1 = (3 * id + 5) % 11    ch1 = 2 + ((id + 7) % 14)
+ * v5 uses length ORCHESTRA_UNICAST_PERIOD (17). Both slotframes then map an
+ * ASN to the same timeslot, so the Orchestra unicast cells are stationary in
+ * the OTA slotframe and can be avoided. This project builds Orchestra
+ * sender-based (ota-sim/Makefile: ORCHESTRA_CONF_UNICAST_SENDER_BASED=1):
+ * a node transmits in its own slot
+ *   orch_ts(a) = ORCHESTRA_LINKADDR_HASH(a) % ORCHESTRA_UNICAST_PERIOD
+ * and listens in the slots of its parent and of each of its children
+ * (orchestra-rule-unicast-per-neighbor-rpl-storing.c).
  *
- * A parent transmits in its primary cell when it has at least one child,
- * and additionally in its secondary cell when it has at least two children
- * (relieves high-fanout relays; leaves and single-child parents keep the
- * slotframe at 1/11 occupancy). A child listens in both cells of its
- * preferred parent, since it cannot know the parent's child count; idle
- * listening costs only the RX guard time. Rank changes of the parent move
- * nothing; only a parent switch moves the child's RX cells.
+ * Orchestra unicast slots of a node: own orch_ts (TX), parent's and every
+ * known child's orch_ts (RX). No OTA cell, TX or RX, is ever placed on them:
+ * an OTA TX cell there would preempt Orchestra RX (parent / child control
+ * traffic) or never win against the Orchestra TX cell, and an OTA RX cell
+ * there would always lose to the Orchestra cell. OTA TX cells also avoid the
+ * node's own OTA RX cells.
  *
- * Timeslot conflicts on an intermediate node (own TX cell == a parent RX
- * cell): RX wins and the other own TX cell is used instead. If both own
- * cells collide (own ID == parent ID mod 11), the parent's secondary RX
- * cell is given up for own TX; the parent's primary cell is always heard.
+ * Cell selection depends only on node IDs, never on RPL rank. Each node has
+ * a candidate permutation of the 17 timeslots, cand(id, j) = (3 id + 7 j) % 17.
+ * A parent picks its TX cells among the first OTA_SCHED_RX_WINDOW candidates
+ * that are not forbidden. A child cannot know its parent's whole forbidden
+ * set (grandparent, siblings), so it listens on every slot of that window
+ * except its own Orchestra slots.
  *
- * Safeguards kept from v2:
- *  - early RX shutdown: once all pages are held and verified, the parent
- *    RX cells are removed while own TX cells keep serving children;
- *  - parent-loss guard: no TSCH association, no DAG or no preferred parent
- *    (non-root) -> the OTA slotframe is emptied until the node re-joins;
- *  - uplink watchdog: repeated OTA timeouts without page progress clear
- *    orchestra_parent_knows_us and trigger a DAO;
- *  - clean teardown: the OTA slotframe is removed at ANNOUNCE(END).
+ * Receiver channel: every OTA frame is sent on the receiving child's
+ * Orchestra unicast channel offset (get_node_channel_offset(child), set per
+ * packet through the link selector), and the child's OTA RX cells use that
+ * same offset. In sender-based Orchestra the child receives all of its
+ * unicast on this offset, so it also hears its parent in a window slot where
+ * its own Orchestra RX cell (for one of its children, unknown to the parent)
+ * wins over the OTA RX cell. A first v5 draft used per-parent OTA channels:
+ * the parent then sent in slots in which some children listened on another
+ * channel; the failed attempts on the shared TX cells put those children in
+ * TSCH backoff and blocked their queue head, OTA requests timed out network
+ * wide, and test-small.csc needed 4038 s instead of 135 s.
  *
- * No RPL or TSCH control-plane parameter is changed (no DIO timer resets,
- * no objective-function, DAO-ACK, keep-alive or EB-period overrides).
+ * If no candidate is free, the parent installs no TX cell and its OTA
+ * frames stay on the Orchestra unicast cells.
+ *
+ * Safeguards kept from v2/v4: early RX shutdown once the image is verified,
+ * parent-loss guard (no association / DAG / preferred parent -> empty
+ * slotframe), uplink watchdog, slotframe removal at ANNOUNCE(END).
+ *
+ * Residual overlap: the EB (397) and common (31) slotframes are not aligned.
+ * The common cell has the TX option and a lower handle, so it wins over OTA
+ * TX; the RX cell for the time source's EB can still be preempted (at most
+ * K/17 of its occurrences). No RPL or TSCH control-plane parameter is changed.
  */
 #include "contiki.h"
 #include "ota.h"
@@ -51,41 +77,44 @@
 #include "orchestra.h"
 #include "sys/ctimer.h"
 #include "sys/log.h"
+#include <stdio.h>
 
 #define LOG_MODULE "OTA-SCHED"
 #define LOG_LEVEL LOG_LEVEL_INFO
 
 /*---------------------------------------------------------------------------*/
 /* Configuration                                                             */
-/* Handle above Orchestra's (0..3): lowest priority on overlapping links. */
 #ifdef OTA_SCHED_CONF_SF_HANDLE
 #define OTA_SCHED_SF_HANDLE OTA_SCHED_CONF_SF_HANDLE
 #else
 #define OTA_SCHED_SF_HANDLE 10
 #endif
 
-/* Prime, coprime to the Orchestra periods 397, 17 and 31. */
-#ifdef OTA_SCHED_CONF_SF_LEN
-#define OTA_SCHED_SF_LEN OTA_SCHED_CONF_SF_LEN
-#else
-#define OTA_SCHED_SF_LEN 11
+#if !ORCHESTRA_UNICAST_SENDER_BASED
+#error "ota-sched-tsch v5 assumes sender-based Orchestra unicast cells"
+#endif
+#define OTA_SCHED_SF_LEN ORCHESTRA_UNICAST_PERIOD
+#if OTA_SCHED_SF_LEN > 32
+#error "OTA slotframe masks are 32 bit"
 #endif
 
-#define OTA_SCHED_TS_STRIDE         3
-#define OTA_SCHED_TS_SECONDARY      5
-#define OTA_SCHED_CH_MIN            2
-#define OTA_SCHED_CH_COUNT          14
-#define OTA_SCHED_CH_SECONDARY      7
-#define OTA_SCHED_NUM_CELLS         2
+#define OTA_SCHED_TS_STRIDE   3
+#define OTA_SCHED_CAND_STRIDE 7  /* coprime to 17: cand(id, .) is a permutation */
 
-/* Minimum number of children before a parent also uses its secondary cell. */
-#ifdef OTA_SCHED_CONF_SECONDARY_MIN_CHILDREN
-#define OTA_SCHED_SECONDARY_MIN_CHILDREN OTA_SCHED_CONF_SECONDARY_MIN_CHILDREN
+/* Candidate window shared by parent (TX choice) and child (RX cells). */
+#ifdef OTA_SCHED_CONF_RX_WINDOW
+#define OTA_SCHED_RX_WINDOW OTA_SCHED_CONF_RX_WINDOW
 #else
-#define OTA_SCHED_SECONDARY_MIN_CHILDREN 2
+#define OTA_SCHED_RX_WINDOW 6
 #endif
 
-/* Shared TX cells back off after a failed transmission. */
+/* Number of TX cells of every node with at least one child. */
+#ifdef OTA_SCHED_CONF_MAX_TX
+#define OTA_SCHED_MAX_TX OTA_SCHED_CONF_MAX_TX
+#else
+#define OTA_SCHED_MAX_TX 2
+#endif
+
 #ifdef OTA_SCHED_CONF_SHARED_TX
 #define OTA_SCHED_SHARED_TX OTA_SCHED_CONF_SHARED_TX
 #else
@@ -104,8 +133,6 @@
 #define OTA_SCHED_MAX_CHILDREN 16
 #endif
 
-/* Uplink watchdog: OTA timeouts without page progress before recovery,
- * and minimum time between two recoveries. */
 #ifdef OTA_SCHED_CONF_UPLINK_STALL_TIMEOUTS
 #define OTA_SCHED_UPLINK_STALL_TIMEOUTS OTA_SCHED_CONF_UPLINK_STALL_TIMEOUTS
 #else
@@ -128,14 +155,15 @@ static struct ctimer refresh_timer;
 static linkaddr_t children[OTA_SCHED_MAX_CHILDREN];
 static uint8_t num_children;
 
-/* Desired / installed configuration. Cell sets are bitmasks over the cell
- * index k (bit 0: primary, bit 1: secondary). */
+/* Desired / installed configuration: bitmasks over OTA timeslots. */
 struct sched_cfg {
-  uint8_t tx_cells;    /* own cells */
-  uint8_t rx_cells;    /* cells of the preferred parent */
-  uint16_t parent_id;  /* OTA_SCHED_NONE: no RX cells */
+  uint32_t tx_mask;    /* own TX cells */
+  uint32_t rx_mask;    /* RX cells for the preferred parent */
+  uint32_t orch_mask;  /* Orchestra unicast slots (own, parent, children) */
+  uint16_t parent_id;  /* OTA_SCHED_NONE: no parent */
+  uint8_t tx_wanted;   /* K */
 };
-static struct sched_cfg installed = { 0, 0, OTA_SCHED_NONE };
+static struct sched_cfg installed = { 0, 0, 0, OTA_SCHED_NONE, 0 };
 
 static uint16_t uplink_base_pages;
 static uint16_t uplink_base_timeouts;
@@ -153,18 +181,30 @@ node_id_of(const linkaddr_t *addr)
          addr->u8[LINKADDR_SIZE - 1];
 }
 /*---------------------------------------------------------------------------*/
+/* Orchestra unicast slot of a node
+ * (orchestra-rule-unicast-per-neighbor-rpl-storing.c:get_node_timeslot()). */
 static uint16_t
-cell_timeslot(uint16_t id, uint8_t k)
+orch_ts(const linkaddr_t *addr)
 {
-  return (uint16_t)(((uint32_t)id * OTA_SCHED_TS_STRIDE +
-                     (k ? OTA_SCHED_TS_SECONDARY : 0)) % OTA_SCHED_SF_LEN);
+  return ORCHESTRA_LINKADDR_HASH(addr) % ORCHESTRA_UNICAST_PERIOD;
 }
 /*---------------------------------------------------------------------------*/
 static uint16_t
-cell_channel(uint16_t id, uint8_t k)
+cand_ts(uint16_t id, uint8_t j)
 {
-  return OTA_SCHED_CH_MIN +
-         ((id + (k ? OTA_SCHED_CH_SECONDARY : 0)) % OTA_SCHED_CH_COUNT);
+  return (uint16_t)(((uint32_t)id * OTA_SCHED_TS_STRIDE +
+                     (uint32_t)j * OTA_SCHED_CAND_STRIDE) % OTA_SCHED_SF_LEN);
+}
+/*---------------------------------------------------------------------------*/
+/* Orchestra unicast channel offset of a node: in sender-based mode the node
+ * receives all of its unicast on it
+ * (orchestra-rule-unicast-per-neighbor-rpl-storing.c:get_node_channel_offset()). */
+static uint16_t
+orch_ch(const linkaddr_t *addr)
+{
+  return ORCHESTRA_LINKADDR_HASH(addr) %
+         (ORCHESTRA_UNICAST_MAX_CHANNEL_OFFSET - ORCHESTRA_UNICAST_MIN_CHANNEL_OFFSET + 1) +
+         ORCHESTRA_UNICAST_MIN_CHANNEL_OFFSET;
 }
 /*---------------------------------------------------------------------------*/
 static int
@@ -187,31 +227,20 @@ image_complete(void)
          ota_pages_complete() >= info->num_pages;
 }
 /*---------------------------------------------------------------------------*/
-/* Bitmask of the parent RX cells (index j) that occupy timeslot ts. */
-static uint8_t
-rx_cells_at(const struct sched_cfg *cfg, uint16_t ts)
-{
-  uint8_t j, mask = 0;
-  for(j = 0; j < OTA_SCHED_NUM_CELLS; j++) {
-    if((cfg->rx_cells & (1 << j)) && cell_timeslot(cfg->parent_id, j) == ts) {
-      mask |= 1 << j;
-    }
-  }
-  return mask;
-}
-/*---------------------------------------------------------------------------*/
 static void
 compute_cfg(struct sched_cfg *cfg)
 {
   rpl_dag_t *dag = rpl_get_any_dag();
   const linkaddr_t *parent_addr = NULL;
   uint16_t own_id = node_id_of(&linkaddr_node_addr);
-  uint8_t is_root;
-  uint8_t k;
+  uint32_t forbidden;
+  uint8_t i, j, n;
 
-  cfg->tx_cells = 0;
-  cfg->rx_cells = 0;
+  cfg->tx_mask = 0;
+  cfg->rx_mask = 0;
+  cfg->orch_mask = (uint32_t)1 << orch_ts(&linkaddr_node_addr);
   cfg->parent_id = OTA_SCHED_NONE;
+  cfg->tx_wanted = 0;
 
   /* Parent-loss guard: without TSCH association, a DAG or (non-root) a
    * preferred parent every OTA cell is stale; keep the slotframe empty. */
@@ -219,8 +248,7 @@ compute_cfg(struct sched_cfg *cfg)
      dag->rank == RPL_INFINITE_RANK) {
     return;
   }
-  is_root = dag->rank == ROOT_RANK(dag->instance);
-  if(!is_root) {
+  if(dag->rank != ROOT_RANK(dag->instance)) {
     if(dag->preferred_parent == NULL) {
       return;
     }
@@ -230,49 +258,37 @@ compute_cfg(struct sched_cfg *cfg)
     }
   }
 
-  if(num_children > 0) {
-    cfg->tx_cells = 1;
-    if(num_children >= OTA_SCHED_SECONDARY_MIN_CHILDREN) {
-      cfg->tx_cells |= 2;
-    }
+  if(parent_addr != NULL) {
+    cfg->orch_mask |= (uint32_t)1 << orch_ts(parent_addr);
+  }
+  for(i = 0; i < num_children; i++) {
+    cfg->orch_mask |= (uint32_t)1 << orch_ts(&children[i]);
   }
 
-  /* Early RX shutdown: a node holding the verified image stops listening
-   * to its parent; own TX cells stay until the global END. */
+  /* RX cells: the parent's candidate window minus the own Orchestra unicast
+   * slots. Early RX shutdown once the image is verified. */
   if(parent_addr != NULL && !image_complete()) {
     cfg->parent_id = node_id_of(parent_addr);
-    cfg->rx_cells = (1 << OTA_SCHED_NUM_CELLS) - 1;
+    for(j = 0; j < OTA_SCHED_RX_WINDOW; j++) {
+      uint16_t ts = cand_ts(cfg->parent_id, j);
+      if(!(cfg->orch_mask & ((uint32_t)1 << ts))) {
+        cfg->rx_mask |= (uint32_t)1 << ts;
+      }
+    }
   }
 
-  if(cfg->tx_cells == 0 || cfg->rx_cells == 0) {
+  /* TX cells: first K free candidates of the own window. */
+  if(num_children == 0) {
     return;
   }
-
-  /* Conflict resolution: RX wins; a blocked own cell is replaced by the
-   * other own cell when that one is free. */
-  for(k = 0; k < OTA_SCHED_NUM_CELLS; k++) {
-    if((cfg->tx_cells & (1 << k)) &&
-       rx_cells_at(cfg, cell_timeslot(own_id, k))) {
-      cfg->tx_cells &= ~(1 << k);
-    }
-  }
-  if(cfg->tx_cells == 0) {
-    for(k = 0; k < OTA_SCHED_NUM_CELLS; k++) {
-      if(!rx_cells_at(cfg, cell_timeslot(own_id, k))) {
-        cfg->tx_cells = 1 << k;
-        break;
-      }
-    }
-  }
-  if(cfg->tx_cells == 0) {
-    /* Both own cells collide (own ID == parent ID mod L): give up the
-     * parent's secondary RX cell; its primary cell is always heard. */
-    cfg->rx_cells &= ~2;
-    for(k = 0; k < OTA_SCHED_NUM_CELLS; k++) {
-      if(!rx_cells_at(cfg, cell_timeslot(own_id, k))) {
-        cfg->tx_cells = 1 << k;
-        break;
-      }
+  cfg->tx_wanted = OTA_SCHED_MAX_TX;
+  forbidden = cfg->rx_mask | cfg->orch_mask;
+  n = 0;
+  for(j = 0; j < OTA_SCHED_RX_WINDOW && n < cfg->tx_wanted; j++) {
+    uint16_t ts = cand_ts(own_id, j);
+    if(!(forbidden & ((uint32_t)1 << ts))) {
+      cfg->tx_mask |= (uint32_t)1 << ts;
+      n++;
     }
   }
 }
@@ -289,50 +305,73 @@ remove_all_links(void)
   }
 }
 /*---------------------------------------------------------------------------*/
+/* Appends " ts" for every timeslot in mask to buf. */
+static void
+format_cells(char *buf, size_t len, uint32_t mask)
+{
+  uint16_t ts;
+  size_t pos = 0;
+  buf[0] = '\0';
+  for(ts = 0; ts < OTA_SCHED_SF_LEN && pos < len; ts++) {
+    if(mask & ((uint32_t)1 << ts)) {
+      int w = snprintf(buf + pos, len - pos, " %u", ts);
+      if(w < 0) {
+        break;
+      }
+      pos += (size_t)w;
+    }
+  }
+}
+/*---------------------------------------------------------------------------*/
 static void
 install_cfg(const struct sched_cfg *cfg)
 {
-  uint16_t own_id = node_id_of(&linkaddr_node_addr);
-  uint8_t k;
-  uint8_t tx_ok = 0;
+  uint16_t own_ch = orch_ch(&linkaddr_node_addr);
+  uint32_t tx_ok = 0;
+  uint16_t ts;
+  char tx_buf[48];
+  char rx_buf[64];
 
   remove_all_links();
 
-  for(k = 0; k < OTA_SCHED_NUM_CELLS; k++) {
-    if(cfg->rx_cells & (1 << k)) {
+  for(ts = 0; ts < OTA_SCHED_SF_LEN; ts++) {
+    if(cfg->rx_mask & ((uint32_t)1 << ts)) {
       tsch_schedule_add_link(ota_sf, LINK_OPTION_RX, LINK_TYPE_NORMAL,
-                             &tsch_broadcast_address,
-                             cell_timeslot(cfg->parent_id, k),
-                             cell_channel(cfg->parent_id, k), 0);
+                             &tsch_broadcast_address, ts, own_ch, 0);
     }
-  }
-  for(k = 0; k < OTA_SCHED_NUM_CELLS; k++) {
-    if(cfg->tx_cells & (1 << k)) {
+    if(cfg->tx_mask & ((uint32_t)1 << ts)) {
       if(tsch_schedule_add_link(ota_sf,
                                 LINK_OPTION_TX | (OTA_SCHED_SHARED_TX ? LINK_OPTION_SHARED : 0),
                                 LINK_TYPE_NORMAL, &tsch_broadcast_address,
-                                cell_timeslot(own_id, k),
-                                cell_channel(own_id, k), 0) != NULL) {
-        tx_ok |= 1 << k;
+                                /* channel is set per packet (receiver's offset) */
+                                ts, own_ch, 0) != NULL) {
+        tx_ok |= (uint32_t)1 << ts;
       }
     }
   }
 
   installed = *cfg;
-  installed.tx_cells = tx_ok;
+  installed.tx_mask = tx_ok;
 
-  LOG_INFO("schedule: children=%u tx_cells=0x%x rx_parent=%u rx_cells=0x%x\n",
-           num_children, installed.tx_cells,
+  format_cells(tx_buf, sizeof(tx_buf), installed.tx_mask);
+  format_cells(rx_buf, sizeof(rx_buf), installed.rx_mask);
+  /* orch_hit must always be 0: no OTA cell on an Orchestra unicast slot. */
+  LOG_INFO("schedule: own_ts=%u rx_ch=%u orch=0x%05lx orch_hit=%u children=%u tx=%u/%u [%s ] rx_parent=%u [%s ]\n",
+           orch_ts(&linkaddr_node_addr), own_ch, (unsigned long)installed.orch_mask,
+           (unsigned)__builtin_popcount((installed.tx_mask | installed.rx_mask) &
+                                        installed.orch_mask),
+           num_children, (unsigned)__builtin_popcount(installed.tx_mask),
+           installed.tx_wanted, tx_buf,
            installed.parent_id == OTA_SCHED_NONE ? 0 : installed.parent_id,
-           installed.rx_cells);
+           rx_buf);
 }
 /*---------------------------------------------------------------------------*/
-/* Uplink watchdog (from v2). In Orchestra sender-based storing mode a child
- * sends to its parent in the child's own unicast cell once the parent has
- * MAC-ACKed a DAO, and the parent listens there only while it holds a route
- * via the child. A lost DAO refresh can leave the child transmitting into a
- * cell nobody listens to. When OTA requests keep timing out without page
- * progress, fall back to the common slot and schedule a DAO. */
+/* Uplink watchdog (from v2). In sender-based storing mode a child sends to
+ * its parent in the child's own unicast cell once the parent has MAC-ACKed
+ * a DAO (orchestra_parent_knows_us), and the parent listens there only while
+ * it holds a route via the child. A lost DAO refresh can leave the child
+ * transmitting into a cell nobody listens to. When OTA requests keep timing
+ * out without page progress, fall back to the common slot and send a DAO. */
 static void
 uplink_watchdog(rpl_dag_t *dag)
 {
@@ -381,8 +420,9 @@ refresh(void)
   uplink_watchdog(rpl_get_any_dag());
 
   compute_cfg(&cfg);
-  if(cfg.tx_cells != installed.tx_cells || cfg.rx_cells != installed.rx_cells ||
-     cfg.parent_id != installed.parent_id) {
+  if(cfg.tx_mask != installed.tx_mask || cfg.rx_mask != installed.rx_mask ||
+     cfg.parent_id != installed.parent_id || cfg.orch_mask != installed.orch_mask ||
+     cfg.tx_wanted != installed.tx_wanted) {
     install_cfg(&cfg);
   }
 }
@@ -396,11 +436,24 @@ refresh_timer_cb(void *ptr)
   }
 }
 /*---------------------------------------------------------------------------*/
+static void
+reset_installed(void)
+{
+  installed.tx_mask = 0;
+  installed.rx_mask = 0;
+  installed.orch_mask = 0;
+  installed.parent_id = OTA_SCHED_NONE;
+  installed.tx_wanted = 0;
+}
+/*---------------------------------------------------------------------------*/
 /* Scheduler hooks (strong definitions)                                      */
 void
 ota_sched_update_begin(const ota_info_t *info)
 {
   uint16_t own_id = node_id_of(&linkaddr_node_addr);
+  uint32_t window = 0;
+  char buf[64];
+  uint8_t j;
 
   if(sched_active) {
     return;
@@ -412,18 +465,19 @@ ota_sched_update_begin(const ota_info_t *info)
     return;
   }
   sched_active = 1;
-  installed.tx_cells = 0;
-  installed.rx_cells = 0;
-  installed.parent_id = OTA_SCHED_NONE;
+  reset_installed();
   uplink_base_pages = ota_pages_complete();
   uplink_base_timeouts = ota_get_stats() != NULL ? ota_get_stats()->timeouts : 0;
   uplink_recovered_once = 0;
   uplink_recoveries = 0;
 
-  LOG_INFO("enter update mode (v%u, %u pages): OTA slotframe handle %u len %u, own cells ts %u/%u ch %u/%u\n",
+  for(j = 0; j < OTA_SCHED_RX_WINDOW; j++) {
+    window |= (uint32_t)1 << cand_ts(own_id, j);
+  }
+  format_cells(buf, sizeof(buf), window);
+  LOG_INFO("enter update mode (v%u, %u pages): OTA slotframe handle %u len %u aligned to Orchestra unicast, own_ts=%u rx_ch=%u window [%s ]\n",
            info->version, info->num_pages, OTA_SCHED_SF_HANDLE, OTA_SCHED_SF_LEN,
-           cell_timeslot(own_id, 0), cell_timeslot(own_id, 1),
-           cell_channel(own_id, 0), cell_channel(own_id, 1));
+           orch_ts(&linkaddr_node_addr), orch_ch(&linkaddr_node_addr), buf);
   refresh();
   ctimer_set(&refresh_timer, OTA_SCHED_REFRESH_PERIOD, refresh_timer_cb, NULL);
 }
@@ -442,9 +496,7 @@ ota_sched_update_end(const ota_info_t *info, uint8_t image_ok)
     tsch_schedule_remove_slotframe(ota_sf);
     ota_sf = NULL;
   }
-  installed.tx_cells = 0;
-  installed.rx_cells = 0;
-  installed.parent_id = OTA_SCHED_NONE;
+  reset_installed();
 
   LOG_INFO("leave update mode (v%u, image %s): Orchestra schedule restored\n",
            info->version, image_ok ? "ok" : "MISSING");
@@ -497,7 +549,7 @@ rule_select_packet(uint16_t *slotframe, uint16_t *timeslot, uint16_t *channel_of
 {
   const linkaddr_t *dest;
 
-  if(!sched_active || ota_sf == NULL || installed.tx_cells == 0) {
+  if(!sched_active || ota_sf == NULL || installed.tx_mask == 0) {
     return 0;
   }
   if(packetbuf_attr(PACKETBUF_ATTR_FRAME_TYPE) != FRAME802154_DATAFRAME) {
@@ -519,7 +571,9 @@ rule_select_packet(uint16_t *slotframe, uint16_t *timeslot, uint16_t *channel_of
   if(timeslot != NULL) {
     *timeslot = 0xffff; /* any OTA TX cell */
   }
-  (void)channel_offset; /* use the link's channel offset */
+  if(channel_offset != NULL) {
+    *channel_offset = orch_ch(dest); /* the child's Orchestra RX channel */
+  }
   return 1;
 }
 /*---------------------------------------------------------------------------*/

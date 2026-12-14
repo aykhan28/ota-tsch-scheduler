@@ -4,3 +4,8 @@ obj_*/
 logs/
 __pycache__/
 todo.md
+
+# Local-only agent workspace and environment (never tracked)
+CLAUDE.md
+.claude/
+.venv/

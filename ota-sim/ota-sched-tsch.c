@@ -1,5 +1,5 @@
 /*
- * OTA-aware TSCH scheduler (v2).
+ * OTA-aware TSCH scheduler (v3).
  *
  * Provides the strong ota_sched_update_begin()/ota_sched_update_end() hooks
  * (overriding the weak defaults in ota-sched-default.c) and an Orchestra
@@ -34,9 +34,16 @@
  *   Orchestra rules, which keeps the control plane isolated from OTA bursts.
  * - The schedule is refreshed every OTA_SCHED_REFRESH_PERIOD while the update
  *   is active, so parent switches, rank changes and new children are picked
- *   up. When the node's own level changes during an update, the DIO trickle
- *   timer is reset so children learn the new rank (and thus the new TX
- *   timeslots) within one DIO Imin instead of up to Imax.
+ *   up.
+ * - v3 advertised-level latch: a node's TX level is derived from the rank it
+ *   last advertised in a multicast DIO (captured when the DIO is queued, in
+ *   rule_select_packet()), not from its live, ETX-driven rank. Children
+ *   derive their RX level from the same DIO (parent->rank), so both sides
+ *   change together, only at DIO events, and no DIO-timer reset is needed.
+ *   v1/v2 reset the DIO timer on every live level change, which turned ETX
+ *   noise at high-fanout relays into DIO bursts and rank-churn cascades.
+ * - v3 also shortens the EB period to OTA_SCHED_EB_PERIOD during an update
+ *   so desynchronised nodes re-join quickly, and restores it at the end.
  * - v2 Orchestra alignment (OTA_SCHED_ALIGN_ORCHESTRA, experimental, default
  *   0, see the configuration section for why it is off): the OTA
  *   slotframe length equals the Orchestra unicast period (17) and OTA cells
@@ -71,6 +78,7 @@
 #include "net/mac/tsch/tsch.h"
 #include "net/mac/framer/frame802154.h"
 #include "net/ipv6/uip.h"
+#include "net/ipv6/uip-icmp6.h"
 #include "net/routing/rpl-classic/rpl.h"
 #include "net/routing/rpl-classic/rpl-private.h"
 #include "orchestra.h"
@@ -172,6 +180,29 @@
 #define OTA_SCHED_UPLINK_RECOVERY_GAP (CLOCK_SECOND * 30)
 #endif
 
+/* v3: EB period while an update is active (restored to TSCH_EB_PERIOD). */
+#ifdef OTA_SCHED_CONF_EB_PERIOD
+#define OTA_SCHED_EB_PERIOD OTA_SCHED_CONF_EB_PERIOD
+#else
+#define OTA_SCHED_EB_PERIOD (CLOCK_SECOND * 4)
+#endif
+
+/* v3 dual-level transition: after the advertised level changes, keep TX
+ * cells for the previous level until this many DIOs carried the new level
+ * and at least OTA_SCHED_PREV_LEVEL_HOLD has elapsed. Multicast DIOs are not
+ * acknowledged, so a child may miss the DIO that announced the change and
+ * keep listening on the old cells until the next Trickle DIO. */
+#ifdef OTA_SCHED_CONF_PREV_LEVEL_DIOS
+#define OTA_SCHED_PREV_LEVEL_DIOS OTA_SCHED_CONF_PREV_LEVEL_DIOS
+#else
+#define OTA_SCHED_PREV_LEVEL_DIOS 3
+#endif
+#ifdef OTA_SCHED_CONF_PREV_LEVEL_HOLD
+#define OTA_SCHED_PREV_LEVEL_HOLD OTA_SCHED_CONF_PREV_LEVEL_HOLD
+#else
+#define OTA_SCHED_PREV_LEVEL_HOLD (CLOCK_SECOND * 120)
+#endif
+
 #define OTA_SCHED_CH_MIN   2
 #define OTA_SCHED_CH_COUNT 14
 #define OTA_SCHED_NONE     0xffff
@@ -195,12 +226,18 @@ static uint8_t installed_children_gen;
 
 /* Currently installed configuration (OTA_SCHED_NONE = not installed). */
 static uint16_t tx_level = OTA_SCHED_NONE;
+static uint16_t tx_level2 = OTA_SCHED_NONE;
 static uint16_t rx_level = OTA_SCHED_NONE;
 static uint16_t rx_channel = OTA_SCHED_NONE;
 static uint8_t num_tx_cells;
 static linkaddr_t installed_parent;
-/* Own level last seen during this update, to detect rank-level changes. */
-static uint16_t last_own_level = OTA_SCHED_NONE;
+/* v3 advertised level: level of the rank carried by the last multicast DIO
+ * this node queued, the previous advertised level, how many DIOs carried
+ * the current level, and when it changed. */
+static uint16_t adv_level = OTA_SCHED_NONE;
+static uint16_t adv_prev_level = OTA_SCHED_NONE;
+static uint8_t adv_dio_count;
+static clock_time_t adv_change_time;
 
 /* Uplink watchdog state. */
 static uint16_t uplink_base_pages;
@@ -265,6 +302,7 @@ image_complete(void)
 /* Desired configuration derived from the current RPL state. */
 struct sched_cfg {
   uint16_t tx_level;   /* OTA_SCHED_NONE: no TX cells */
+  uint16_t tx_level2;  /* v3: previous advertised level still served */
   uint16_t rx_level;   /* OTA_SCHED_NONE: no RX cells */
   uint16_t rx_channel;
   linkaddr_t parent;   /* linkaddr_null: no preferred parent */
@@ -278,6 +316,7 @@ compute_cfg(struct sched_cfg *cfg)
   rpl_parent_t *parent;
 
   cfg->tx_level = OTA_SCHED_NONE;
+  cfg->tx_level2 = OTA_SCHED_NONE;
   cfg->rx_level = OTA_SCHED_NONE;
   cfg->rx_channel = OTA_SCHED_NONE;
   linkaddr_copy(&cfg->parent, &linkaddr_null);
@@ -292,7 +331,18 @@ compute_cfg(struct sched_cfg *cfg)
   instance = dag->instance;
 
   if(num_children > 0) {
-    cfg->tx_level = rank_to_level(dag->rank, instance);
+    /* v3: the level children see in our DIOs; fall back to the live rank
+     * only if no DIO has been sent yet. */
+    if(adv_level != OTA_SCHED_NONE) {
+      cfg->tx_level = adv_level;
+      if(adv_prev_level != OTA_SCHED_NONE && adv_prev_level != adv_level &&
+         (adv_dio_count < OTA_SCHED_PREV_LEVEL_DIOS ||
+          clock_time() - adv_change_time < OTA_SCHED_PREV_LEVEL_HOLD)) {
+        cfg->tx_level2 = adv_prev_level;
+      }
+    } else {
+      cfg->tx_level = rank_to_level(dag->rank, instance);
+    }
   }
 
   parent = dag->preferred_parent;
@@ -385,10 +435,19 @@ install_cfg(const struct sched_cfg *cfg)
     }
   }
 
-  if(cfg->tx_level != OTA_SCHED_NONE) {
-    for(k = 0; k < OTA_SCHED_CELLS; k++) {
+  /* TX cells for the advertised level and, during a v3 level transition,
+   * for the previous advertised level (index 2 * CELLS .. ). */
+  for(k = 0; k < 2 * OTA_SCHED_CELLS; k++) {
+    uint16_t level = k < OTA_SCHED_CELLS ? cfg->tx_level : cfg->tx_level2;
+    if(level == OTA_SCHED_NONE) {
+      continue;
+    }
+    {
       uint8_t conflict = 0;
-      ts = cell_timeslot(cfg->tx_level, k);
+      ts = cell_timeslot(level, k % OTA_SCHED_CELLS);
+      if(tsch_schedule_get_link_by_offsets(ota_sf, ts, own_channel) != NULL) {
+        continue; /* already installed for the other level */
+      }
       if(cfg->rx_level != OTA_SCHED_NONE) {
         for(j = 0; j < OTA_SCHED_CELLS; j++) {
           if(cell_timeslot(cfg->rx_level, j) == ts) {
@@ -411,14 +470,16 @@ install_cfg(const struct sched_cfg *cfg)
   }
 
   tx_level = cfg->tx_level;
+  tx_level2 = cfg->tx_level2;
   rx_level = cfg->rx_level;
   rx_channel = cfg->rx_channel;
   linkaddr_copy(&installed_parent, &cfg->parent);
   installed_children_gen = children_gen;
 
-  LOG_INFO("schedule: children=%u tx_level=%u tx_cells=%u ch=%u rx_level=%u rx_ch=%u\n",
+  LOG_INFO("schedule: children=%u tx_level=%u/%u tx_cells=%u ch=%u rx_level=%u rx_ch=%u\n",
            num_children,
-           tx_level == OTA_SCHED_NONE ? 0 : tx_level, num_tx_cells, own_channel,
+           tx_level == OTA_SCHED_NONE ? 0 : tx_level,
+           tx_level2 == OTA_SCHED_NONE ? 0 : tx_level2, num_tx_cells, own_channel,
            rx_level == OTA_SCHED_NONE ? 0 : rx_level,
            rx_channel == OTA_SCHED_NONE ? 0 : rx_channel);
 }
@@ -477,29 +538,30 @@ refresh(void)
 {
   struct sched_cfg cfg;
   rpl_dag_t *dag;
-  uint16_t own_level;
 
   if(!sched_active || ota_sf == NULL) {
     return;
   }
 
-  /* Make children learn a changed own level quickly (RPL Classic resets the
-   * DIO timer on parent switches only, not on rank changes). */
   dag = rpl_get_any_dag();
-  if(dag != NULL && dag->instance != NULL) {
-    own_level = rank_to_level(dag->rank, dag->instance);
-    if(own_level != OTA_SCHED_NONE && last_own_level != OTA_SCHED_NONE &&
-       own_level != last_own_level && num_children > 0) {
-      LOG_INFO("level changed %u -> %u, resetting DIO timer\n",
-               last_own_level, own_level);
-      rpl_reset_dio_timer(dag->instance);
-    }
-    last_own_level = own_level;
-  }
   uplink_watchdog(dag);
 
   compute_cfg(&cfg);
-  if(cfg.tx_level != tx_level || cfg.rx_level != rx_level ||
+
+  /* v3: Orchestra clears orchestra_parent_knows_us only on a TSCH
+   * time-source change; if that callback was skipped (e.g. TSCH was locked),
+   * the flag may still refer to a previous parent. Re-learn it via a DAO
+   * sent in the common slot. */
+  if(orchestra_parent_knows_us && dag != NULL && dag->instance != NULL &&
+     !linkaddr_cmp(&cfg.parent, &linkaddr_null) &&
+     !linkaddr_cmp(&cfg.parent, &orchestra_parent_linkaddr)) {
+    LOG_INFO("Orchestra parent differs from RPL parent: re-sending DAO\n");
+    orchestra_parent_knows_us = 0;
+    rpl_schedule_dao_immediately(dag->instance);
+  }
+
+  if(cfg.tx_level != tx_level || cfg.tx_level2 != tx_level2 ||
+     cfg.rx_level != rx_level ||
      (OTA_SCHED_ALIGN_ORCHESTRA &&
       (children_gen != installed_children_gen ||
        !linkaddr_cmp(&cfg.parent, &installed_parent))) ||
@@ -531,8 +593,8 @@ ota_sched_update_begin(const ota_info_t *info)
     return;
   }
   sched_active = 1;
-  tx_level = rx_level = rx_channel = OTA_SCHED_NONE;
-  last_own_level = OTA_SCHED_NONE;
+  tx_level = tx_level2 = rx_level = rx_channel = OTA_SCHED_NONE;
+  tsch_set_eb_period(OTA_SCHED_EB_PERIOD);
   num_tx_cells = 0;
   uplink_base_pages = ota_pages_complete();
   uplink_base_timeouts = ota_get_stats() != NULL ? ota_get_stats()->timeouts : 0;
@@ -561,8 +623,9 @@ ota_sched_update_end(const ota_info_t *info, uint8_t image_ok)
     tsch_schedule_remove_slotframe(ota_sf);
     ota_sf = NULL;
   }
+  tsch_set_eb_period(TSCH_EB_PERIOD);
   num_tx_cells = 0;
-  tx_level = rx_level = rx_channel = OTA_SCHED_NONE;
+  tx_level = tx_level2 = rx_level = rx_channel = OTA_SCHED_NONE;
 
   LOG_INFO("leave update mode (v%u, image %s): Orchestra schedule restored\n",
            info->version, image_ok ? "ok" : "MISSING");
@@ -619,10 +682,33 @@ rule_select_packet(uint16_t *slotframe, uint16_t *timeslot, uint16_t *channel_of
 {
   const linkaddr_t *dest;
 
-  if(!sched_active || ota_sf == NULL || num_tx_cells == 0) {
+  if(packetbuf_attr(PACKETBUF_ATTR_FRAME_TYPE) != FRAME802154_DATAFRAME) {
     return 0;
   }
-  if(packetbuf_attr(PACKETBUF_ATTR_FRAME_TYPE) != FRAME802154_DATAFRAME) {
+  dest = packetbuf_addr(PACKETBUF_ADDR_RECEIVER);
+
+  /* v3: remember the rank carried by each multicast DIO. dio_output() builds
+   * the DIO from dag->rank and queues it synchronously, so dag->rank here is
+   * the advertised value. Never claims the packet. */
+  if(packetbuf_attr(PACKETBUF_ATTR_NETWORK_ID) == UIP_PROTO_ICMP6 &&
+     packetbuf_attr(PACKETBUF_ATTR_CHANNEL) == (ICMP6_RPL << 8 | RPL_CODE_DIO) &&
+     (dest == NULL || linkaddr_cmp(dest, &linkaddr_null))) {
+    rpl_dag_t *dag = rpl_get_any_dag();
+    if(dag != NULL) {
+      uint16_t level = rank_to_level(dag->rank, dag->instance);
+      if(level != adv_level) {
+        adv_prev_level = adv_level;
+        adv_level = level;
+        adv_dio_count = 1;
+        adv_change_time = clock_time();
+      } else if(adv_dio_count < 255) {
+        adv_dio_count++;
+      }
+    }
+    return 0;
+  }
+
+  if(!sched_active || ota_sf == NULL || num_tx_cells == 0) {
     return 0;
   }
   /* Link-local OTA UDP only (sicslowpan sets these attributes because
@@ -632,7 +718,6 @@ rule_select_packet(uint16_t *slotframe, uint16_t *timeslot, uint16_t *channel_of
      packetbuf_attr(PACKETBUF_ATTR_CHANNEL) != UIP_HTONS(OTA_UDP_PORT)) {
     return 0;
   }
-  dest = packetbuf_addr(PACKETBUF_ADDR_RECEIVER);
   if(dest == NULL || linkaddr_cmp(dest, &linkaddr_null) || child_index(dest) < 0) {
     return 0;
   }

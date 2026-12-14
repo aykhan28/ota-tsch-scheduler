@@ -39,7 +39,7 @@ ifeq ($(OTA_RPL_STORING),1)
   MAKE_ROUTING = MAKE_ROUTING_RPL_CLASSIC
   CFLAGS += -DOTA_RPL_STORING=1
   ifeq ($(OTA_SCHED_TSCH),1)
-    PROJECT_SOURCEFILES += ota-sched-tsch.c ota-rpl-mrhof.c
+    PROJECT_SOURCEFILES += ota-sched-tsch.c
     CFLAGS += -DOTA_SCHED_TSCH=1
   endif
 else

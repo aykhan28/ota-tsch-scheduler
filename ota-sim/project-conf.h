@@ -28,24 +28,6 @@
 #define RPL_CONF_WITH_PROBING                  1
 #define RPL_CONF_DIO_INTERVAL_MIN              12 /* 4 s */
 #define RPL_CONF_DIO_INTERVAL_DOUBLINGS        8  /* Imax ~ 17 min */
-#if OTA_RPL_STORING && OTA_SCHED_TSCH
-/* OTA scheduler (v3) topology stability:
- * - Project MRHOF copy (ota-rpl-mrhof.c) with the RFC 6719 parent-switch
- *   hysteresis (ETX 1.5 instead of 0.75) and no ETX punishment on DAO-ACK
- *   timeouts, so transient ETX spikes during OTA bursts do not move parents.
- * - Route lifetime 60 x 60 s, so no child route expires during an update.
- * - DAO-ACK stays disabled (default): with DAO-ACK, a DAO that is not
- *   acknowledged after RPL_DAO_MAX_RETRANSMISSIONS triggers
- *   rpl_local_repair() (rpl-icmp6.c:handle_dao_retransmission()), which
- *   poisons the whole subtree. Under OTA load DAO-ACKs are lost often, and
- *   in the 50-node benchmark this cascaded into ~55 % parentless nodes.
- *   Lost DAOs are instead recovered by the uplink watchdog in
- *   ota-sched-tsch.c. */
-struct rpl_of;
-extern struct rpl_of ota_rpl_mrhof;
-#define RPL_CONF_SUPPORTED_OFS                 { &ota_rpl_mrhof }
-#define RPL_CONF_DEFAULT_LIFETIME              60
-#endif
 
 /*---------------------------------------------------------------------------*/
 /* TSCH                                                                      */
@@ -54,16 +36,7 @@ extern struct rpl_of ota_rpl_mrhof;
 #define TSCH_CONF_DEFAULT_HOPPING_SEQUENCE     TSCH_HOPPING_SEQUENCE_16_16
 #define TSCH_CONF_MAC_MAX_FRAME_RETRIES        7
 #define TSCH_CONF_KEEPALIVE_TIMEOUT            (12 * CLOCK_SECOND)
-#if OTA_RPL_STORING && OTA_SCHED_TSCH
-/* OTA scheduler (v3): cap the adaptive keep-alive at 20 s so a node refreshes
- * its time-source sync more often, while keeping the desync threshold at the
- * default 120 s (TSCH_DESYNC_THRESHOLD defaults to 2 * MAX_KEEPALIVE, which
- * would otherwise drop to 40 s and make nodes leave the network sooner). */
-#define TSCH_CONF_MAX_KEEPALIVE_TIMEOUT        (20 * CLOCK_SECOND)
-#define TSCH_CONF_DESYNC_THRESHOLD             (120 * CLOCK_SECOND)
-#else
 #define TSCH_CONF_MAX_KEEPALIVE_TIMEOUT        (60 * CLOCK_SECOND)
-#endif
 #define TSCH_CONF_EB_PERIOD                    (8 * CLOCK_SECOND)
 #define TSCH_CONF_MAX_EB_PERIOD                (16 * CLOCK_SECOND)
 #define TSCH_CONF_ADAPTIVE_TIMESYNC            1

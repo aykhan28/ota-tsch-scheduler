@@ -130,6 +130,11 @@ same neighbourhood, which keeps that slot congested.
 
 ### Candidate collider (not proven)
 
+> **Correction (Phase 7):** in sender-based Orchestra the receiver listens on
+> its own channel offset, so the 35 -> 9 uplink uses offset `orch_ch(9)` = 11,
+> not 9. The candidate below is on another channel and is ruled out; the
+> slot-level proof (collider 32 -> 23) is in `phase7-ota-sched-tsch-v6.md`.
+
 Same-cell OTA transmissions exist on (ts 1, ch 9): node 33 sends OTA chunks
 to its child 49 (`orch_ch(49) = 9`) in OTA TX cell 1. Node 33 is 52.4 m from
 node 9 (inside the 100 m interference range, outside the 50 m transmission

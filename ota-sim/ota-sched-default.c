@@ -23,3 +23,9 @@ ota_sched_update_end(const ota_info_t *info, uint8_t image_ok)
            info->version, image_ok ? "ok" : "MISSING");
 }
 /*---------------------------------------------------------------------------*/
+__attribute__((weak)) uint8_t
+ota_sched_alt_source_allowed(void)
+{
+  return 1;
+}
+/*---------------------------------------------------------------------------*/

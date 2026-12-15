@@ -1,6 +1,21 @@
 /*
- * OTA-aware TSCH scheduler, v7: Orchestra-aligned, zero-RX-preemption,
- * Orchestra-orthogonal dual OTA channel, ID-spread OTA cells.
+ * OTA-aware TSCH scheduler, v8: Orchestra-aligned, zero-RX-preemption,
+ * Orchestra-orthogonal dual OTA channel, ID-spread OTA cells, OTA traffic
+ * confined to tree edges.
+ *
+ * v8 (Phase 9) change against v7: while the scheduler is active the OTA
+ * client never falls back to a non-parent neighbour as page source
+ * (ota_sched_alt_source_allowed() returns 0). A radio-medium trace of v7
+ * (300-650 s) showed that 86 % of the lost uplink frames of nodes 41, 44
+ * and 5 collided with OTA frames on the shared Orchestra common cell, and
+ * that 92 % of the OTA requests there went to non-parent neighbours: the
+ * client switches source after OTA_STALL_LIMIT NOTREADY replies, which are
+ * normal in a pipelined tree, and every such request, its NOTREADY / DATA
+ * replies and the requests of parentless nodes go through the common cell
+ * (1 slot in 31) together with DIOs, DAOs and keep-alives. Parent-child OTA
+ * traffic already has the OTA slotframe (DATA, NOTREADY) and the child's
+ * Orchestra unicast cell (REQ); in that trace OTA requests on Orchestra
+ * unicast cells caused 6 of 1081 losses, so they are left there.
  *
  * v7 (Phase 8) changes against v6:
  * - Two OTA channel offsets instead of one: a parent sends all its OTA frames
@@ -682,6 +697,17 @@ ota_sched_update_end(const ota_info_t *info, uint8_t image_ok)
 
   LOG_INFO("leave update mode (v%u, image %s): Orchestra schedule restored\n",
            info->version, image_ok ? "ok" : "MISSING");
+}
+/*---------------------------------------------------------------------------*/
+/* v8: no alternative (non-parent) OTA source while the OTA schedule is
+ * installed. OTA_SCHED_CONF_ALT_SOURCE=1 restores the v7 client behaviour. */
+#ifndef OTA_SCHED_CONF_ALT_SOURCE
+#define OTA_SCHED_CONF_ALT_SOURCE 0
+#endif
+uint8_t
+ota_sched_alt_source_allowed(void)
+{
+  return OTA_SCHED_CONF_ALT_SOURCE || !sched_active;
 }
 /*---------------------------------------------------------------------------*/
 /* Orchestra rule                                                            */

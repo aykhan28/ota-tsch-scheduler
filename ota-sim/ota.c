@@ -803,6 +803,13 @@ pick_source(void)
   uip_ds6_nbr_t *nbr;
   uint8_t i;
 
+  /* The scheduler may confine OTA traffic to tree edges (ota-sched.h). */
+  if(!ota_sched_alt_source_allowed()) {
+    src_alt = 0;
+    alt_idx = 0;
+    src_stall = 0;
+    return parent;
+  }
   if(src_alt && alt_pages >= OTA_ALT_PAGES) {
     src_alt = 0;
     alt_idx = 0;

@@ -20,4 +20,10 @@ void ota_sched_update_begin(const ota_info_t *info);
  * image_ok != 0 if this node holds a verified copy of the image. */
 void ota_sched_update_end(const ota_info_t *info, uint8_t image_ok);
 
+/* Asked by the OTA client before it falls back from the RPL preferred parent
+ * to another neighbour (alternative source) or picks a neighbour while it has
+ * no parent. Return 0 to keep requesting from the parent only. The default
+ * hook returns 1 (unchanged client behaviour). */
+uint8_t ota_sched_alt_source_allowed(void);
+
 #endif /* OTA_SCHED_H_ */

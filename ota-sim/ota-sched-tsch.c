@@ -57,7 +57,8 @@
  *
  * Safeguards kept from v2/v4: early RX shutdown once the image is verified,
  * parent-loss guard (no association / DAG / preferred parent -> empty
- * slotframe), uplink watchdog, slotframe removal at ANNOUNCE(END).
+ * slotframe), slotframe removal at ANNOUNCE(END). The v2 uplink watchdog is
+ * compiled out unless OTA_ENABLE_UPLINK_WATCHDOG is set (Phase 6 ablation).
  *
  * Residual overlap: the EB (397) and common (31) slotframes are not aligned.
  * The common cell has the TX option and a lower handle, so it wins over OTA
@@ -77,6 +78,8 @@
 #include "orchestra.h"
 #include "sys/ctimer.h"
 #include "sys/log.h"
+#include "net/link-stats.h"
+#include "net/mac/tsch/tsch-queue.h"
 #include <stdio.h>
 
 #define LOG_MODULE "OTA-SCHED"
@@ -133,6 +136,14 @@
 #define OTA_SCHED_MAX_CHILDREN 16
 #endif
 
+/* Uplink watchdog (v2-v5). Disabled by default since Phase 6: it clears
+ * orchestra_parent_knows_us and thereby moves all child-to-parent unicast
+ * onto the shared common slot. Build with -DOTA_ENABLE_UPLINK_WATCHDOG=1 to
+ * restore the v5 behaviour. */
+#ifndef OTA_ENABLE_UPLINK_WATCHDOG
+#define OTA_ENABLE_UPLINK_WATCHDOG 0
+#endif
+
 #ifdef OTA_SCHED_CONF_UPLINK_STALL_TIMEOUTS
 #define OTA_SCHED_UPLINK_STALL_TIMEOUTS OTA_SCHED_CONF_UPLINK_STALL_TIMEOUTS
 #else
@@ -143,6 +154,17 @@
 #else
 #define OTA_SCHED_UPLINK_RECOVERY_GAP (CLOCK_SECOND * 30)
 #endif
+
+/* Phase 6 diagnostics: every OTA_SCHED_DIAG_PERIOD refreshes, log the link
+ * statistics towards the RPL preferred parent (child side) and the Orchestra
+ * child list (parent side, i.e. whose unicast slots this node listens to).
+ * Read-only: no schedule or routing state is changed. */
+#ifdef OTA_SCHED_CONF_DIAG
+#define OTA_SCHED_DIAG OTA_SCHED_CONF_DIAG
+#else
+#define OTA_SCHED_DIAG 0
+#endif
+#define OTA_SCHED_DIAG_PERIOD 15 /* refresh periods (2 s each) */
 
 #define OTA_SCHED_NONE 0xffff
 
@@ -165,11 +187,13 @@ struct sched_cfg {
 };
 static struct sched_cfg installed = { 0, 0, 0, OTA_SCHED_NONE, 0 };
 
+#if OTA_ENABLE_UPLINK_WATCHDOG
 static uint16_t uplink_base_pages;
 static uint16_t uplink_base_timeouts;
 static clock_time_t uplink_last_recovery;
 static uint8_t uplink_recovered_once;
 static uint16_t uplink_recoveries;
+#endif
 
 /*---------------------------------------------------------------------------*/
 /* Cooja stores the 16-bit mote ID big-endian in every byte pair of the
@@ -366,6 +390,7 @@ install_cfg(const struct sched_cfg *cfg)
            rx_buf);
 }
 /*---------------------------------------------------------------------------*/
+#if OTA_ENABLE_UPLINK_WATCHDOG
 /* Uplink watchdog (from v2). In sender-based storing mode a child sends to
  * its parent in the child's own unicast cell once the parent has MAC-ACKed
  * a DAO (orchestra_parent_knows_us), and the parent listens there only while
@@ -408,6 +433,49 @@ uplink_watchdog(rpl_dag_t *dag)
   orchestra_parent_knows_us = 0;
   rpl_schedule_dao_immediately(dag->instance);
 }
+#endif /* OTA_ENABLE_UPLINK_WATCHDOG */
+/*---------------------------------------------------------------------------*/
+#if OTA_SCHED_DIAG
+static void
+diag_log(rpl_dag_t *dag)
+{
+  static uint8_t diag_tick;
+  char buf[6 * OTA_SCHED_MAX_CHILDREN + 1];
+  size_t off = 0;
+  uint8_t i;
+  const linkaddr_t *paddr = NULL;
+  const struct link_stats *ls = NULL;
+  struct tsch_neighbor *n = NULL;
+
+  if(++diag_tick < OTA_SCHED_DIAG_PERIOD) {
+    return;
+  }
+  diag_tick = 0;
+  buf[0] = '\0';
+  for(i = 0; i < num_children && off < sizeof(buf) - 1; i++) {
+    int w = snprintf(buf + off, sizeof(buf) - off, " %u", node_id_of(&children[i]));
+    if(w < 0) {
+      break;
+    }
+    off += (size_t)w;
+  }
+  if(dag != NULL && dag->preferred_parent != NULL) {
+    paddr = rpl_get_parent_lladdr(dag->preferred_parent);
+  }
+  if(paddr != NULL) {
+    ls = link_stats_from_lladdr(paddr);
+    n = tsch_queue_get_nbr(paddr);
+  }
+  LOG_INFO("DIAG par=%u etx=%u fresh=%u rssi=%d q=%d knows_us=%d pages=%u orch_children=[%s ]\n",
+           paddr != NULL ? node_id_of(paddr) : 0,
+           ls != NULL ? ls->etx : 0,
+           ls != NULL ? ls->freshness : 0,
+           ls != NULL ? ls->rssi : 0,
+           n != NULL ? tsch_queue_nbr_packet_count(n) : -1,
+           orchestra_parent_knows_us,
+           ota_pages_complete(), buf);
+}
+#endif /* OTA_SCHED_DIAG */
 /*---------------------------------------------------------------------------*/
 static void
 refresh(void)
@@ -417,7 +485,12 @@ refresh(void)
   if(!sched_active || ota_sf == NULL) {
     return;
   }
+#if OTA_ENABLE_UPLINK_WATCHDOG
   uplink_watchdog(rpl_get_any_dag());
+#endif
+#if OTA_SCHED_DIAG
+  diag_log(rpl_get_any_dag());
+#endif
 
   compute_cfg(&cfg);
   if(cfg.tx_mask != installed.tx_mask || cfg.rx_mask != installed.rx_mask ||
@@ -466,10 +539,12 @@ ota_sched_update_begin(const ota_info_t *info)
   }
   sched_active = 1;
   reset_installed();
+#if OTA_ENABLE_UPLINK_WATCHDOG
   uplink_base_pages = ota_pages_complete();
   uplink_base_timeouts = ota_get_stats() != NULL ? ota_get_stats()->timeouts : 0;
   uplink_recovered_once = 0;
   uplink_recoveries = 0;
+#endif
 
   for(j = 0; j < OTA_SCHED_RX_WINDOW; j++) {
     window |= (uint32_t)1 << cand_ts(own_id, j);

@@ -1,0 +1,273 @@
+# OTA-aware TSCH scheduler: final benchmark report
+
+## 1. Problem
+
+A border router (BR) distributes a 180 KB firmware image over a
+6TiSCH network. The network runs Contiki-NG with TSCH, Orchestra in
+sender-based storing mode, and RPL classic. The image travels page by page
+down the RPL tree as a pipeline:
+- each child requests pages from its preferred parent (`REQ`);
+- the parent answers with chunks (`DATA`) or with `NOTREADY` while it does
+  not yet hold the page itself.
+
+The benchmark is `ota-sim/ota-sim.csc`: 1 BR + 49 nodes in Cooja, with UDGM
+(50 m TX range, 100 m interference range) and a lossless medium.
+
+The stock Orchestra schedule completes the update but is slow. Each node
+gets one shared unicast TX cell per 17-slot period, which carries the OTA
+traffic together with RPL and keep-alives.
+
+The goal was a scheduler that adds dedicated OTA capacity during the update
+only. It switches in on `ANNOUNCE(UPDATE)` and switches out on `ANNOUNCE(END)`
+through the `ota-sched.h` hooks. It must:
+- verify the image on **every** node (49/49);
+- finish faster than the baseline;
+- not destabilise RPL.
+
+## 2. Root causes found
+
+The OTA-aware variants v1–v5 completed far fewer nodes than the baseline and
+collapsed the DODAG: 40–73 % of the nodes had no RPL parent at
+1800–2400 s. Four causes were isolated, each by a single-variable experiment
+or by a passive radio-medium trace.
+
+1. **Uplink watchdog deadlock (Phase 6).**
+   - The v2–v5 "uplink watchdog" cleared `orchestra_parent_knows_us` when a
+     child's requests stalled. Every child-to-parent unicast (DAO,
+     keep-alive, REQ) then went to the shared common cell (1 slot in 31).
+   - That cell starves under load, so the next stall fired the watchdog
+     again: it fired 1133 times in v5, including on the first node to fail
+     before any rank inflation.
+   - Disabling only the watchdog took v5 from 8/49 to 42/49.
+2. **2-hop hidden-terminal interference (Phase 7).**
+   - OTA cells reused Orchestra unicast channel offsets (2..15).
+   - In sender-based Orchestra a node receives on its **own** channel offset
+     at its children's timeslots. OTA bursts of a node 50–100 m away, out of
+     decoding range but inside interference range, on the same (timeslot,
+     offset) destroyed those uplinks.
+   - The radio-medium trace attributed 37/37 unacknowledged 35→9 frames to
+     same-channel OTA transmissions of 32→23. None of the 25 acknowledged
+     frames overlapped such a transmission.
+   - Moving OTA cells to offsets 0/1, which Orchestra unicast never uses,
+     cut parentless time to 2.4 %.
+3. **Common-cell starvation by fallback OTA requests (Phase 9).**
+   - The OTA client (`pick_source()`) switches to a non-parent neighbour
+     after 6 `NOTREADY` replies or timeouts. In a pipelined tree
+     `NOTREADY` replies are normal, so this happens all the time.
+   - The schedule has no cell towards a non-parent neighbour, so the
+     requests and their replies all go through the common cell. That cell
+     is also the only path for DIOs and initial DAOs and keep-alives.
+   - In v7 (300–650 s, nodes 41/44/5), 85.9 % of the lost uplink frames
+     collided with OTA frames on the common cell, and 92 % of the OTA
+     requests there went to non-parent neighbours.
+4. **OTA TX cells preempting Orchestra RX cells (Phase 5).**
+   - TSCH prefers a TX link over an RX-only link regardless of slotframe
+     priority. This was removed by construction (Orchestra-aligned
+     17-slot OTA slotframe with a busy-slot mask).
+   - It was necessary but not sufficient: v5 still collapsed until causes 1–3
+     were removed.
+
+Ruled out along the way:
+- rank/level-dependent cell placement (v4, Phase 4);
+- RPL/TSCH parameter changes (v3, Phase 3);
+- TSCH desynchronisation, slot overrun and bursts (Phase 7).
+
+## 3. Final scheduler architecture (`ota-sim/ota-sched-tsch.c`, v8)
+
+The scheduler is an extra Orchestra rule (`ota_sched_orchestra_rule`,
+inserted after the EB rule in `project-conf.h`) plus the three hooks from
+`ota-sched.h`.
+
+- **`ota_sched_update_begin()`** adds the OTA slotframe:
+  - handle 10;
+  - length 17, equal to and aligned with the Orchestra unicast period;
+  - a refresh every 2 s.
+- **Cell placement** (`compute_cfg()`):
+  - Each node has a candidate sequence `cand(id, j) = (7·id + 5·j) mod 17`.
+    The stride 5 is coprime to 17, so the sequence is a permutation.
+  - A parent takes up to 2 TX cells from the first 6 candidates of its own
+    sequence, skipping the slots listed below.
+  - A child listens on its parent's 6 candidates (RX window). Child and
+    parent compute the same cells from IDs alone, with no signalling.
+  - Ids are spread so that neighbouring parents rarely share a timeslot.
+- **Zero RX preemption:**
+  - The node's own, its parent's and its children's Orchestra unicast
+    timeslots are never used.
+  - A per-child busy mask (`update_child_busy()`) also excludes the child's
+    own Orchestra slot and those of the child's descendants (from the
+    routing table). An OTA frame for a child is therefore never sent when
+    that child must listen on Orchestra.
+  - The `orch_hit=0` check is logged at every installation.
+- **Orthogonal OTA channels:**
+  - OTA cells use channel offset `parent_id & 1` ∈ {0, 1}. Orchestra unicast
+    uses only 2..15, so OTA traffic never shares a channel with an Orchestra
+    uplink of any node, including 2-hop neighbours.
+  - A compile-time check enforces the default Orchestra offset layout.
+- **`ota_sched_alt_source_allowed()`** returns 0 while the OTA schedule is
+  installed. The OTA client then requests pages only from its RPL preferred
+  parent, which keeps OTA traffic off the common cell.
+  - The weak default in `ota-sched-default.c` returns 1, so the baseline
+    client is unchanged.
+  - `-DOTA_SCHED_CONF_ALT_SOURCE=1` restores the fallback.
+- **Packet steering** (`rule_select_packet()`):
+  - Link-local OTA UDP frames to a child (`DATA`, `NOTREADY`) are bound to
+    the OTA slotframe, restricted to the cells allowed by that child's busy
+    mask.
+  - Upstream `REQ`, the routed `DONE`/`DONE_ACK`, RPL and keep-alives stay
+    on Orchestra.
+- **Early RX shutdown:** once the local image is verified, the RX window is
+  removed, but TX cells for unfinished children stay.
+- **Parent-loss guard:** without TSCH association, a DAG or a preferred
+  parent, the OTA slotframe is emptied.
+- **`ota_sched_update_end()`** removes the OTA slotframe.
+  `tsch-stale-watchdog.c` drops packets still bound to removed links. The
+  stock Orchestra schedule is then fully restored.
+- **Defaults:**
+  - `OTA_ENABLE_UPLINK_WATCHDOG=0`;
+  - `OTA_SCHED_CONF_DIAG=0`;
+  - `project-conf.h` RPL/TSCH settings identical to the baseline.
+
+## 4. Evolution (seed 1, 50 nodes, 180 KB)
+
+The OTA runs from v2 on were evaluated at t ≤ 7200 s unless they completed
+earlier. Radio-on and duty are Energest Rx+Tx of the 49 non-root nodes from
+the update start (300 s) to the end of the run. Runs that completed stop
+shortly after ALL DONE.
+
+| Build | Key change | Verified | BR ALL DONE | Per-node median / max | Parentless 1800–2400 s | Duty | Radio-on |
+|---|---|---|---|---|---|---|---|
+| Orchestra baseline | stock schedule | **49/49** | 5585.6 s | 3028 / 5346 s | 9.3 % | 6.35 % | 17,540 s |
+| v1 | first OTA slotframe | 33/49 (21600 s) | — | 817 / 17204 s | — | — | — |
+| v2 | tuned cells + uplink watchdog | 24/49 (36/49 at 21600 s) | — | 845 / 6533 s | 40.5 % | 16.99 % | 57,449 s |
+| v3 | RPL/TSCH stability tweaks | 26/49 | — | 719 / 2695 s | 40 % | 20.51 % | — |
+| v4 | rank-independent parent-ID cells | 9/49 | — | 1893 s / — | 69 % | 35.95 % | — |
+| v5 | Orchestra-aligned, zero RX preemption | 8/49 | — | 1321 s / — | 73.5 % | 40.03 % | 135,356 s |
+| v5, watchdog off | single-variable ablation | 42/49 | — | 1409 / 2063 s | 12.1 % | 8.87 % | 29,983 s |
+| v6 | OTA on offset 0 + child busy mask | 41/49 | — | 2632 / 6777 s | 2.4 % | 10.11 % | 34,172 s |
+| v7 | dual offset {0,1}, spread cells | 45/49 | — | 2878 / 6661 s | 11.3 % | 10.37 % | 35,071 s |
+| **v8** | **no non-parent OTA source** | **49/49** | **2786.9 s** | **2439 / 2739 s** | **0.0 %** | 12.91 % | **17,841 s** |
+| v9 (rejected) | v8 + 3 TX cells, offset 0 only | 49/49 | 4331.4 s | 4054 / 4298 s | 0.0 % | 13.22 % | 28,369 s |
+
+The v1 figures are at the end of the run. v3, v4 and v5 list only the
+metrics recorded in their phase notes.
+
+**v9 (Phase 10).** It kept every v8 invariant and changed only two
+compile-time settings: `-DOTA_SCHED_CONF_MAX_TX=3 -DOTA_SCHED_CONF_CH=0`.
+It regressed on every metric:
+- ALL DONE 55 % later;
+- radio-on +59 %;
+- 2.2x more `NOTREADY` replies and 2x more request timeouts.
+
+With a single OTA offset, every active parent within interference range
+shares one channel, and a third TX cell per parent adds to the contention.
+v8 (2 TX cells, offsets {0,1}) stays the production setting. v9 needs no
+code, only those two flags.
+
+## 5. Multi-seed validation (seeds 1–5)
+
+Setup:
+- Scenario `ota-sim.csc` with `<randomseed>` set to 1..5. The seed changes
+  both node placement and the radio/MAC randomness.
+- Baseline is `OTA_SCHED_TSCH=0`; OTA-TSCH is the final v8 scheduler.
+- Each run was capped at 14400 s and stops by itself at ALL DONE.
+- Each run was built and run from its own copy of `ota-sim/`; the tracked
+  `.csc` was not modified. The copy method reproduces the Phase 9 seed-1 v8
+  result exactly (2786.9 s).
+- The aggregate was produced by `scripts/summarize_multiseed.py`.
+
+Per run:
+
+| Seed | Baseline verified | Baseline ALL DONE | Baseline radio-on | OTA-TSCH verified | OTA-TSCH ALL DONE | OTA-TSCH radio-on | Speedup |
+|---|---|---|---|---|---|---|---|
+| 1 | 49/49 | 5585.6 s | 17,540 s | 49/49 | 2786.9 s | 17,841 s | 2.00x |
+| 2 | 49/49 | 8684.7 s | 24,864 s | 49/49 | 4315.6 s | 22,612 s | 2.01x |
+| 3 | 49/49 | 8747.4 s | 27,709 s | 49/49 | 3518.3 s | 18,830 s | 2.49x |
+| 4 | **39/49** (not done at 14400 s) | — | 87,902 s* | 49/49 | 3149.7 s | 21,667 s | > 4.5x |
+| 5 | **13/49** (not done at 14400 s) | — | 263,789 s* | 49/49 | 7943.2 s | 34,480 s | > 1.8x |
+
+\* Accumulated until the 14400 s cap without completing. The figure is
+not comparable to a completed update.
+
+In baseline seed 5 the DODAG collapses after ~1200 s: 64–69 % of the nodes
+are parentless and progress stops at about page 59 of 180. In seed 4,
+20–27 % of the nodes are parentless and progress stops at about page 151.
+For seeds 4 and 5, the speedup is a lower bound, computed against the
+14400 s cap.
+
+Aggregate over the five seeds (mean ± std [min, max]):
+
+| Metric | Orchestra baseline | Final OTA-TSCH (v8) |
+|---|---|---|
+| Runs with all nodes verified | 3/5 | **5/5** |
+| Verified nodes | 39.8 ± 15.6 [13, 49] | **49 ± 0 [49, 49]** |
+| BR ALL DONE (completed runs only) | 7672.6 ± 1807.6 s [5585.6, 8747.4] (n=3) | 4342.7 ± 2090.9 s [2786.9, 7943.2] (n=5) |
+| Speedup, paired seeds 1–3 | — | **2.17x ± 0.28 [2.00, 2.49]** |
+| Per-node OTA median (verified nodes) | 2460 ± 759 s [1333, 3028] | 2079 ± 659 s [1419, 2971] |
+| Per-node OTA max (verified nodes) | 6544 ± 2725 s [2286, 8661] | 4296 ± 2091 s [2739, 7889] |
+| Total radio-on, completed seeds 1–3 | 23,371 ± 5,246 s | **19,761 ± 2,518 s** |
+| Total radio-on, all seeds (incl. capped runs) | 84,361 ± 104,189 s | 23,086 ± 6,665 s |
+| Radio duty (300 s to end of run) | 13.89 ± 13.87 % [5.79, 38.18] | 11.32 ± 1.95 % [8.82, 13.65] |
+| Parentless 1800–2400 s | 22.1 ± 24.1 % [7.3, 64.5] | 10.7 ± 9.9 % [0.0, 24.9] |
+| Request timeouts | 10,470 ± 5,622 | 2,080 ± 973 |
+| NOTREADY replies | 3,607 ± 2,197 | 9,063 ± 4,956 |
+
+Reading the table:
+- **Completion.** v8 verified the image on every node in all five seeds.
+  The stock schedule did so in three.
+- **Speed.** On the three seeds that both complete, v8 is 2.0–2.5x faster.
+  Its per-node maximum is lower in every seed.
+- **Energy.**
+  - On the three completed seeds, the network's total radio-on time is lower
+    with v8 (-15 % on average). Seed 1 is the exception: +1.7 %.
+  - The duty cycle is higher with v8, but over a much shorter update.
+  - On the two seeds where the baseline does not complete, its radio-on time
+    is 4–8x higher than v8's.
+- **Stability.**
+  - v8 is not free of parent loss. Parentless time in 1800–2400 s ranges
+    from 0 % (seed 1) to 24.9 % (seed 5), mostly early in the update. In
+    seed 5, 17–31 % of the nodes were parentless between 0 and 1800 s and
+    7–9 % after 4800 s, and the run still completed.
+  - v8's parentless time is still lower than the baseline's in every seed:
+    in seed 4 it is 16.0 % against 18.4 %, and in seed 5 it is 24.9 %
+    against 64.5 %.
+  - Seed 5 is the hard topology for both. v8 needs 7943 s there, where the
+    baseline stalls at 13/49.
+- **Traffic.**
+  - v8 has 5x fewer request timeouts.
+  - It has more `NOTREADY` replies, which is the expected cost of waiting on
+    the parent instead of switching source. They are sent on the OTA plane.
+
+Limitations:
+- One scenario: 50 nodes, 180 KB, a lossless UDGM medium, and one Contiki-NG
+  revision.
+- Five seeds.
+- The cause of the early parent loss in v8 seeds 4 and 5 has not been traced
+  at slot level.
+
+## 6. Reproduction
+
+```bash
+make -C ota-sim TARGET=cooja                    # OTA-TSCH scheduler (default, OTA_SCHED_TSCH=1)
+make -C ota-sim TARGET=cooja OTA_SCHED_TSCH=0   # stock Orchestra baseline
+```
+
+The Cooja scenario `ota-sim/ota-sim.csc` builds the firmware through its
+`<commands>` make line. To run a seed or a variant without touching the
+tracked files, copy `ota-sim/` to a scratch directory:
+- edit `<randomseed>` in the copy's `.csc`;
+- append `CONTIKI=<abs path>/contiki-ng OTA_SCHED_TSCH=0|1` to both make lines;
+- put extra `-D` flags into the copy's `Makefile` (`CFLAGS += ...`). Cooja
+  splits the make line on spaces without a shell, so a quoted
+  `OTA_EXTRA_CFLAGS` value with several flags breaks.
+
+Then run Cooja headless:
+
+```bash
+contiki-ng/tools/cooja/gradlew -p contiki-ng/tools/cooja run \
+  --args="--no-gui --contiki=$PWD/contiki-ng --logdir=<out> <copy>/ota-sim.csc"
+.venv/bin/python ota-sim/analyze.py <out>/COOJA.testlog --csv <out>/nodes.csv > <run>/summary.txt
+python3 scripts/summarize_multiseed.py Baseline=<run_b1> ... OTA-TSCH=<run_o1> ...
+```
+
+Phase-by-phase design notes and evidence: `docs/notes/phase1-…` to
+`docs/notes/phase9-ota-sched-tsch-v8.md`.

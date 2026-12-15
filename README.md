@@ -24,3 +24,35 @@ cd ota-sim && make TARGET=cooja
 `contiki-ng/` alt modülü, simülasyonun test edildiği Contiki-NG sürümüne sabitlenmiştir.
 `--recursive` kullanmayın: contiki-ng'nin tüm alt modülleri (nRF/TI SDK'ları vb.)
 çok büyüktür ve simülasyon için gerekmez.
+
+## OTA-aware TSCH scheduler (English)
+
+`ota-sim/ota-sched-tsch.c` implements the `ota-sched.h` hooks: an
+Orchestra-aligned OTA slotframe that is installed only during an update.
+It uses Orchestra-orthogonal channel offsets, never preempts Orchestra RX
+cells, and confines OTA traffic to RPL tree edges.
+
+```bash
+make -C ota-sim TARGET=cooja                    # OTA-TSCH scheduler (OTA_SCHED_TSCH=1, default)
+make -C ota-sim TARGET=cooja OTA_SCHED_TSCH=0   # stock Orchestra baseline (weak hooks only)
+```
+
+Run the 50-node / 180 KB benchmark headless and analyse it:
+
+```bash
+contiki-ng/tools/cooja/gradlew -p contiki-ng/tools/cooja run \
+  --args="--no-gui --contiki=$PWD/contiki-ng --logdir=$PWD/out $PWD/ota-sim/ota-sim.csc"
+python3 ota-sim/analyze.py out/COOJA.testlog
+```
+
+Cooja builds the firmware itself from the `<commands>` make line of the
+`.csc` file. To benchmark the baseline in Cooja, add `OTA_SCHED_TSCH=0` to
+that line. `scripts/summarize_multiseed.py` aggregates several seeds.
+
+Results, root causes and design: [`docs/FINAL_BENCHMARK_REPORT.md`](docs/FINAL_BENCHMARK_REPORT.md).
+Five seeds, 50 nodes, 180 KB:
+- the OTA-TSCH scheduler verified 49/49 in all five runs;
+- the stock Orchestra schedule completed only three of them, stalling at
+  39/49 and 13/49 in the other two;
+- on the seeds both completed, OTA-TSCH was 2.0–2.5x faster with 15 % less
+  total radio-on time.

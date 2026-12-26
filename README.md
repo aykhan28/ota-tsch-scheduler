@@ -60,5 +60,6 @@ Five seeds, 50 nodes, 180 KB:
   this figure is not the effect of the scheduler alone.
 
 Fifteen further seeds (6–20, report section 7): OTA-TSCH completed 14 of
-15 (seed 19 stalled at 34/49), the stock schedule 2 of 15. Over seeds
-1–20 that is 19/20 against 5/20.
+15, the stock schedule 2 of 15. Over seeds 1–20 that is 19/20 against
+5/20. Seed 19 stalls at 34/49 through an RPL rank-increase lockout that
+also hits the baseline; with that RPL limit off, v8 completes it.

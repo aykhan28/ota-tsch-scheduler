@@ -328,6 +328,49 @@ Seeds 1–20 together:
 
 **Seed 19** is the one failure of OTA-TSCH: it stalls at 34/49, with
 24.7 % parentless time in 1800–2400 s, close to the baseline's 33/49 and
-24.6 % on the same topology. Both schedules lose parents there; the cause
-has not been traced at slot level, as for the early parent loss of
-seeds 4 and 5.
+24.6 % on the same topology. The cause is traced below.
+
+### Seed 19: cause of the stall
+
+The stalled nodes are not cut off by the topology. Node 36 is one hop from
+the BR (22 m) and has 7 neighbours, yet it has no RPL parent from about
+1290 s to the end of the run. With the stock schedule the same node is
+parentless from about 570 s on.
+
+A rerun of seed 19 with the RPL log level raised to INFO reproduces the v8
+run exactly (identical `NET` lines) and shows why:
+- Node 36 rejects every candidate parent, the BR included, with
+  `Unacceptable rank 128 (Current min 614, MaxRankInc 896)`.
+- `acceptable_rank()` in `rpl-dag.c` refuses a parent when the rank through
+  it exceeds `min_rank + MaxRankIncrease` (7 × 128). `min_rank` is the
+  lowest rank the node ever had in this DODAG version and is never reset,
+  because the BR never increments the version (no global repair in the
+  whole run).
+- The rank through a parent is its rank plus the link ETX (× 128).
+  `link-stats` adds a penalty of 12 transmissions to every frame that gets
+  no ACK, so a few lost frames push a link's ETX above about 10.8, where
+  the rank through the BR (128 + ETX × 128) passes 614 + 896 = 1510.
+- In this run the detached nodes never brought those ETX values back down,
+  so they stayed detached. Every stalled node logs the same warning, in
+  both schedules.
+  Over the first 3000 s, seed 19 logs 7,846 such warnings with v8 and
+  9,325 with the baseline; seed 1 logs 1,280, and its nodes rejoin.
+
+Check: seed 19 with only `-DRPL_CONF_MAX_RANKINC=0` added (rank-increase
+limit off), everything else unchanged:
+
+| Build | Default RPL | `RPL_CONF_MAX_RANKINC=0` |
+|---|---|---|
+| OTA-TSCH (v8) | 34/49, not done at 14400 s | **49/49, ALL DONE 2849.2 s** |
+| Orchestra baseline | 33/49, not done at 14400 s | 36/49, not done at 14400 s |
+
+So the v8 stall in seed 19 comes from the RPL Classic configuration (the
+rank-increase limit combined with the no-ACK ETX penalty and a DODAG
+version that never changes), not from the OTA schedule. With the limit
+off, v8 completes seed 19 in about the same time as its other seeds. The
+baseline still stalls without the limit, for the reasons in section 2.
+
+`RPL_CONF_MAX_RANKINC=0` changes the RPL setting of both schedules, so it
+is not applied to the benchmark. The tables above use the default RPL
+configuration. Per-run summaries of the check are in
+`docs/results/seed19-diagnosis/`.

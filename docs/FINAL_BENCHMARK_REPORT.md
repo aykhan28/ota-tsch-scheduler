@@ -281,3 +281,53 @@ python3 scripts/summarize_multiseed.py Baseline=<run_b1> ... OTA-TSCH=<run_o1> .
 
 Phase-by-phase design notes and evidence: `docs/notes/phase1-…` to
 `docs/notes/phase9-ota-sched-tsch-v8.md`.
+
+## 7. Extended validation (seeds 6–20)
+
+Same scenario and method as section 5, with 15 further seeds (6–20).
+Each run was built and run from its own copy of `ota-sim/` with
+`scripts/run_seed.sh` (Contiki-NG at the pinned submodule revision,
+Cooja at its pinned revision, OpenJDK 25). The copy method again
+reproduced the seed-1 v8 result exactly (49/49, 2786.9 s). The tracked
+`.csc` was not modified. Per-run `analyze.py` summaries and the
+`summarize_multiseed.py` output are in `docs/results/multiseed-seeds6-20/`.
+
+Per run (ALL DONE after the update start; "cap" = not done at 14400 s):
+
+| Seed | Baseline verified | Baseline ALL DONE | Baseline radio-on | OTA-TSCH verified | OTA-TSCH ALL DONE | OTA-TSCH radio-on |
+|---|---|---|---|---|---|---|
+| 6 | 49/49 | 7650.9 s | 28,145 s | 49/49 | 3473.2 s | 21,555 s |
+| 7 | 49/49 | 8750.2 s | 35,887 s | 49/49 | 6968.8 s | 25,521 s |
+| 8 | 24/49 | cap | 150,604 s* | 49/49 | 3735.5 s | 21,529 s |
+| 9 | 38/49 | cap | 75,675 s* | 49/49 | 2790.6 s | 17,530 s |
+| 10 | 36/49 | cap | 95,812 s* | 49/49 | 2826.3 s | 19,108 s |
+| 11 | 40/49 | cap | 48,256 s* | 49/49 | 2667.6 s | 18,038 s |
+| 12 | 35/49 | cap | 70,515 s* | 49/49 | 3737.5 s | 22,360 s |
+| 13 | 20/49 | cap | 215,326 s* | 49/49 | 2331.4 s | 14,493 s |
+| 14 | 35/49 | cap | 103,617 s* | 49/49 | 4890.2 s | 30,562 s |
+| 15 | 38/49 | cap | 55,913 s* | 49/49 | 2306.7 s | 15,200 s |
+| 16 | 39/49 | cap | 66,677 s* | 49/49 | 2613.2 s | 18,773 s |
+| 17 | 37/49 | cap | 99,202 s* | 49/49 | 2995.1 s | 21,986 s |
+| 18 | 44/49 | cap | 42,654 s* | 49/49 | 3354.1 s | 19,136 s |
+| 19 | 33/49 | cap | 102,831 s* | **34/49** | cap | 101,195 s* |
+| 20 | 37/49 | cap | 59,646 s* | 49/49 | 2457.7 s | 15,973 s |
+
+\* Accumulated until the 14400 s cap without completing.
+
+Seeds 1–20 together:
+- **Completion.** OTA-TSCH verified 49/49 in 19 of 20 seeds; the stock
+  schedule in 5 of 20 (seeds 1, 2, 3, 6, 7).
+- **Speed.** On the five seeds that both complete, OTA-TSCH is
+  1.26–2.49x faster (mean 1.99x). Where only OTA-TSCH completes
+  (14 seeds), the speedup against the cap is a lower bound of 1.8x to 6.1x.
+- **Energy.** On the five seeds that both complete, total radio-on is
+  26,829 s for the baseline and 21,272 s for OTA-TSCH on average (-21 %).
+- **Stability.** Over seeds 6–20, parentless time in 1800–2400 s is
+  5.2 ± 8.1 % with OTA-TSCH and 16.3 ± 9.4 % with the baseline; request
+  timeouts drop from 12,190 ± 5,131 to 1,578 ± 1,024.
+
+**Seed 19** is the one failure of OTA-TSCH: it stalls at 34/49, with
+24.7 % parentless time in 1800–2400 s, close to the baseline's 33/49 and
+24.6 % on the same topology. Both schedules lose parents there; the cause
+has not been traced at slot level, as for the early parent loss of
+seeds 4 and 5.

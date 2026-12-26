@@ -58,3 +58,7 @@ Five seeds, 50 nodes, 180 KB:
   total radio-on time. The baseline's OTA client can fall back to non-parent
   sources, while the OTA-TSCH client requests only from its RPL parent, so
   this figure is not the effect of the scheduler alone.
+
+Fifteen further seeds (6–20, report section 7): OTA-TSCH completed 14 of
+15 (seed 19 stalled at 34/49), the stock schedule 2 of 15. Over seeds
+1–20 that is 19/20 against 5/20.

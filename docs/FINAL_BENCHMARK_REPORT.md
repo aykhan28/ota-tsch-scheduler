@@ -460,3 +460,59 @@ means part of the baseline's stalls comes from the OTA client's fallback
 behaviour, not from Orchestra itself. A baseline run with the fallback
 disabled would separate the two; it needs a compile flag in
 `ota-sched-default.c` and has not been run.
+
+## 9. Fair client: baseline with the OTA fallback disabled (seeds 1–20)
+
+Section 8 showed that most failed baseline frames come from the OTA
+client's fallback to non-parent neighbours, which OTA-TSCH disables
+during an update. To separate the schedule from the client, the baseline
+was rerun with `-DOTA_DEFAULT_CONF_ALT_SOURCE=0` (new flag in
+`ota-sim/ota-sched-default.c`; default 1 keeps the original behaviour),
+so its client also requests pages only from the RPL preferred parent.
+All three columns use the rank-limit-off configuration of section 8.
+No run logged a fallback switch. Data: `docs/results/baseline-no-fallback/`.
+
+| Seed | Orchestra, fallback on | Orchestra, fallback off | OTA-TSCH (v8) | v8 speedup (fallback-off time ÷ v8 time) | radio-on fallback off | radio-on v8 |
+|---|---|---|---|---|---|---|
+| 1 | 49/49, 8222.7 s | 49/49, 3071.9 s | 49/49, 4143.1 s | 0.74x | 7,862 s | 18,155 s |
+| 2 | 40/49, cap | 49/49, 4150.8 s | 49/49, 12429.2 s | 0.33x | 14,299 s | 72,846 s |
+| 3 | 38/49, cap | 49/49, 2854.1 s | 49/49, 3141.2 s | 0.91x | 8,835 s | 21,052 s |
+| 4 | 40/49, cap | 43/49, cap | 49/49, 3988.9 s |  | 43,190 s | 23,976 s |
+| 5 | 42/49, cap | 49/49, 3028.3 s | 49/49, 5974.4 s | 0.51x | 9,817 s | 24,998 s |
+| 6 | 49/49, 6953.7 s | 49/49, 5461.1 s | 49/49, 3473.2 s | 1.57x | 12,689 s | 21,555 s |
+| 7 | 33/49, cap | 49/49, 2963.3 s | 49/49, 2300.4 s | 1.29x | 8,023 s | 14,970 s |
+| 8 | 30/49, cap | 49/49, 3369.5 s | 49/49, 3356.0 s | 1.00x | 8,939 s | 22,697 s |
+| 9 | 36/49, cap | 49/49, 3625.9 s | 49/49, 2639.6 s | 1.37x | 9,917 s | 17,494 s |
+| 10 | 34/49, cap | 49/49, 3194.0 s | 49/49, 3311.9 s | 0.96x | 9,071 s | 21,533 s |
+| 11 | 49/49, 6069.0 s | 49/49, 3747.8 s | 49/49, 2329.5 s | 1.61x | 10,384 s | 15,248 s |
+| 12 | 30/49, cap | 49/49, 8434.6 s | 49/49, 2619.0 s | 3.22x | 25,020 s | 16,694 s |
+| 13 | 29/49, cap | 49/49, 2963.8 s | 49/49, 2997.3 s | 0.99x | 7,898 s | 17,338 s |
+| 14 | 34/49, cap | 42/49, cap | 49/49, 9378.5 s |  | 39,163 s | 42,729 s |
+| 15 | 38/49, cap | 49/49, 2954.1 s | 49/49, 2956.3 s | 1.00x | 12,175 s | 18,463 s |
+| 16 | 36/49, cap | 49/49, 3679.1 s | 49/49, 3003.4 s | 1.22x | 10,587 s | 21,739 s |
+| 17 | 36/49, cap | 49/49, 3059.0 s | 49/49, 3030.7 s | 1.01x | 10,213 s | 20,900 s |
+| 18 | 44/49, cap | 49/49, 3256.2 s | 49/49, 8867.7 s | 0.37x | 8,543 s | 31,851 s |
+| 19 | 36/49, cap | 49/49, 3685.6 s | 49/49, 2849.2 s | 1.29x | 10,646 s | 17,260 s |
+| 20 | 32/49, cap | 49/49, 2918.1 s | 49/49, 2930.2 s | 1.00x | 8,546 s | 20,492 s |
+
+- **Completion.** With the same client rule, the stock schedule verifies
+  49/49 in 18 of 20 seeds (3 of 20 with the fallback on); OTA-TSCH in
+  20 of 20. The baseline still stalls on seeds 4 (43/49) and 14 (42/49).
+- **Speed.** On the 18 seeds both complete, OTA-TSCH's speedup is
+  1.13x on average and 1.00x at the median (0.33–3.22x); it is faster on
+  9 seeds and slower on 9. Mean ALL DONE is 3690 s for the baseline and
+  4020 s for OTA-TSCH.
+- **Energy.** On those 18 seeds, total radio-on time averages 10,748 s
+  for the baseline and 23,071 s for OTA-TSCH; the radio duty cycle over
+  all seeds is 5.9 % against 12.0 %. The extra OTA slotframe and its RX
+  windows are the likely cost (not measured separately).
+- **Stability.** Parentless time in 1800–2400 s averages 2.5 % for the
+  baseline without fallback, 4.7 % for OTA-TSCH and 15.9 % for the
+  baseline with fallback.
+
+Consequence for the comparison in sections 5–8: the large completion and
+speed gaps there are measured against a baseline whose OTA client uses the
+fallback. With an equal client rule, and in this RPL configuration, the
+remaining advantage of OTA-TSCH is completion on the two hardest seeds; it
+is not faster on the median and uses about twice the radio-on time. The
+same fair comparison with the default RPL configuration has not been run.

@@ -68,3 +68,8 @@ With the RPL rank-increase limit off (report section 8), OTA-TSCH completes
 20/20 seeds and the stock schedule 3/20. A full-log rerun shows the stock
 schedule's parent loss comes from unicast frames to non-parent, non-child
 neighbours, mostly the OTA client's fallback source.
+
+Fair-client check (report section 9): with the baseline OTA client also
+restricted to its RPL parent (`-DOTA_DEFAULT_CONF_ALT_SOURCE=0`), the stock
+schedule completes 18/20 seeds against 20/20 for OTA-TSCH, at about the
+same median speed and about half the radio-on time.

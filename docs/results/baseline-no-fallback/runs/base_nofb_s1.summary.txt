@@ -1,0 +1,15 @@
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.5 s
+BR ALL DONE after: 3071.9 s
+per-node OTA time [s]: min 1892.3 / median 2695.7 / max 3054.1
+  total chunks received   : 141120
+  total duplicates        : 310
+  total chunk CRC errors  : 0
+  total parity recoveries : 6
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 2348
+  total NOTREADY          : 14170
+  total chunks sent       : 148675
+radio during update: avg rx 136.1 s, avg tx 14.0 s, avg duty cycle 4.88 % (max 12.17 %)
+wrote base_nofb_s1/nodes.csv

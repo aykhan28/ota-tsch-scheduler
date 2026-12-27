@@ -63,3 +63,8 @@ Fifteen further seeds (6–20, report section 7): OTA-TSCH completed 14 of
 15, the stock schedule 2 of 15. Over seeds 1–20 that is 19/20 against
 5/20. Seed 19 stalls at 34/49 through an RPL rank-increase lockout that
 also hits the baseline; with that RPL limit off, v8 completes it.
+
+With the RPL rank-increase limit off (report section 8), OTA-TSCH completes
+20/20 seeds and the stock schedule 3/20. A full-log rerun shows the stock
+schedule's parent loss comes from unicast frames to non-parent, non-child
+neighbours, mostly the OTA client's fallback source.

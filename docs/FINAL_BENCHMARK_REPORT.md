@@ -374,3 +374,89 @@ baseline still stalls without the limit, for the reasons in section 2.
 is not applied to the benchmark. The tables above use the default RPL
 configuration. Per-run summaries of the check are in
 `docs/results/seed19-diagnosis/`.
+
+## 8. Additional experiment: RPL rank-increase limit off (seeds 1–20)
+
+Section 7 traced the seed-19 stall to the RPL rank-increase limit. This
+experiment repeats all 20 seeds for both schedules with only
+`-DRPL_CONF_MAX_RANKINC=0` added to the build (`EXTRA_CFLAGS` in
+`scripts/run_seed.sh`); everything else is as in sections 5 and 7. It is an
+additional experiment: the tables in sections 4, 5 and 7 keep the default
+RPL configuration. Per-run summaries and the comparison are in
+`docs/results/rank-limit-off/` (`compare.md` is produced by
+`scripts/analysis/compare_rlo.py`).
+
+| Seed | Baseline, default | Baseline, limit off | OTA-TSCH, default | OTA-TSCH, limit off |
+|---|---|---|---|---|
+| 1 | 49/49, 5585.6 s | 49/49, 8222.7 s | 49/49, 2786.9 s | 49/49, 4143.1 s |
+| 2 | 49/49, 8684.7 s | 40/49, cap | 49/49, 4315.6 s | 49/49, 12429.2 s |
+| 3 | 49/49, 8747.4 s | 38/49, cap | 49/49, 3518.3 s | 49/49, 3141.2 s |
+| 4 | 39/49, cap | 40/49, cap | 49/49, 3149.7 s | 49/49, 3988.9 s |
+| 5 | 13/49, cap | 42/49, cap | 49/49, 7943.2 s | 49/49, 5974.4 s |
+| 6 | 49/49, 7650.9 s | 49/49, 6953.7 s | 49/49, 3473.2 s | 49/49, 3473.2 s |
+| 7 | 49/49, 8750.2 s | 33/49, cap | 49/49, 6968.8 s | 49/49, 2300.4 s |
+| 8 | 24/49, cap | 30/49, cap | 49/49, 3735.5 s | 49/49, 3356.0 s |
+| 9 | 38/49, cap | 36/49, cap | 49/49, 2790.6 s | 49/49, 2639.6 s |
+| 10 | 36/49, cap | 34/49, cap | 49/49, 2826.3 s | 49/49, 3311.9 s |
+| 11 | 40/49, cap | 49/49, 6069.0 s | 49/49, 2667.6 s | 49/49, 2329.5 s |
+| 12 | 35/49, cap | 30/49, cap | 49/49, 3737.5 s | 49/49, 2619.0 s |
+| 13 | 20/49, cap | 29/49, cap | 49/49, 2331.4 s | 49/49, 2997.3 s |
+| 14 | 35/49, cap | 34/49, cap | 49/49, 4890.2 s | 49/49, 9378.5 s |
+| 15 | 38/49, cap | 38/49, cap | 49/49, 2306.7 s | 49/49, 2956.3 s |
+| 16 | 39/49, cap | 36/49, cap | 49/49, 2613.2 s | 49/49, 3003.4 s |
+| 17 | 37/49, cap | 36/49, cap | 49/49, 2995.1 s | 49/49, 3030.7 s |
+| 18 | 44/49, cap | 44/49, cap | 49/49, 3354.1 s | 49/49, 8867.7 s |
+| 19 | 33/49, cap | 36/49, cap | 34/49, cap | 49/49, 2849.2 s |
+| 20 | 37/49, cap | 32/49, cap | 49/49, 2457.7 s | 49/49, 2930.2 s |
+
+- **Completion.** With the limit off, OTA-TSCH completes 20/20 seeds
+  (19/20 with the default). The baseline completes 3/20 (seeds 1, 6, 11),
+  against 5/20 with the default: it loses seeds 2, 3 and 7 and gains
+  seed 11. Its mean number of verified nodes is about the same
+  (37.75 against 37.6).
+- **OTA-TSCH speed.** On the 19 seeds that OTA-TSCH completes in both
+  configurations, the limit-off run is faster in 7, slower in 11 and
+  identical in 1 (seed 6). The median ALL DONE is unchanged
+  (3150 s against 3141 s); the mean rises from 3624 s to 4362 s, driven by
+  seeds 2, 14 and 18 (up to 2.9x slower). These three have not been
+  traced.
+- On the three seeds that both complete with the limit off, OTA-TSCH is
+  1.98–2.61x faster.
+
+### Why the baseline loses its parents
+
+Seed 3 of the baseline (limit off) was rerun to 6000 s with RPL and MAC
+log levels at INFO and every log line recorded
+(`scripts/analysis/noack_class.py`). Each failed unicast frame
+(`status 2`, no ACK after 8 transmissions) was classified by the RPL
+relation between sender and receiver at that moment:
+
+| Period | Unicast frames | Failed | Failures to a former child | to a neighbour that was never a child | to own parent | Failure rate to own parent | Transmissions spent on failed frames |
+|---|---|---|---|---|---|---|---|
+| 300–1800 s | 84,910 | 6.2 % | 15.3 % | 83.3 % | 1.0 % | 0.7 % | 33.7 % |
+| 1800–2600 s | 38,413 | 8.0 % | 22.6 % | 71.2 % | 4.4 % | 4.2 % | 40.0 % |
+| 2600–6000 s | 44,978 | 18.7 % | 44.9 % | 45.9 % | 6.2 % | 13.4 % | 62.4 % |
+
+- Frames to a current child almost always arrive (0.0–0.8 % fail).
+  91–98 % of the failures go to a node that is neither the sender's parent
+  nor its child at that moment.
+- The log has 2208 `source stalled, trying neighbour` events: the
+  baseline OTA client falls back to non-parent neighbours (the weak
+  default `ota_sched_alt_source_allowed()` returns 1), which OTA-TSCH
+  disables while its schedule is installed (section 3).
+- From the code of the sender-based storing rule (not verified at slot
+  level): a frame to a former child still uses the sender's own unicast
+  cell because the route has not expired, but the former child no longer
+  listens there; a frame to a neighbour that was never a child has no
+  unicast cell and falls back to the common cell, where it contends with
+  DIOs, EBs and other fallback traffic.
+- After 2600 s, 62 % of all unicast transmissions go to frames that never
+  arrive, the failure rate to the node's own parent rises from 0.7 % to
+  13.4 %, and parent loss follows (RPL logs show unacceptable links,
+  DAO loop detection and parent changes seconds apart).
+
+This is the mechanism of section 2, cause 3, acting in the baseline. It
+means part of the baseline's stalls comes from the OTA client's fallback
+behaviour, not from Orchestra itself. A baseline run with the fallback
+disabled would separate the two; it needs a compile flag in
+`ota-sched-default.c` and has not been run.

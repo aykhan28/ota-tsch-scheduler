@@ -14,8 +14,8 @@ kontrolü, END ile normale dönüş. TSCH scheduler'ı ayrı yazılacak; arayüz
 Ayrıntılar, önerilen RPL/TSCH konfigürasyonları ve sonuçlar: [`ota-sim/README.md`](ota-sim/README.md).
 
 ```bash
-git clone https://github.com/Omu-Ceng-Research/OTA-Schedular.git
-cd OTA-Schedular
+git clone https://github.com/aykhan28/ota-tsch-scheduler.git
+cd ota-tsch-scheduler
 git submodule update --init                              # contiki-ng
 git -C contiki-ng submodule update --init tools/cooja    # yalnızca Cooja gerekli
 cd ota-sim && make TARGET=cooja
@@ -55,4 +55,6 @@ Five seeds, 50 nodes, 180 KB:
 - the stock Orchestra schedule completed only three of them, stalling at
   39/49 and 13/49 in the other two;
 - on the seeds both completed, OTA-TSCH was 2.0–2.5x faster with 15 % less
-  total radio-on time.
+  total radio-on time. The baseline's OTA client can fall back to non-parent
+  sources, while the OTA-TSCH client requests only from its RPL parent, so
+  this figure is not the effect of the scheduler alone.

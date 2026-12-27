@@ -167,7 +167,8 @@ code, only those two flags.
 
 Setup:
 - Scenario `ota-sim.csc` with `<randomseed>` set to 1..5. The seed changes
-  both node placement and the radio/MAC randomness.
+  only the radio/MAC randomness. Node positions are fixed in the `.csc`, so
+  all five seeds use the same topology.
 - Baseline is `OTA_SCHED_TSCH=0`; OTA-TSCH is the final v8 scheduler.
 - Each run was capped at 14400 s and stops by itself at ALL DONE.
 - Each run was built and run from its own copy of `ota-sim/`; the tracked
@@ -182,8 +183,8 @@ Per run:
 | 1 | 49/49 | 5585.6 s | 17,540 s | 49/49 | 2786.9 s | 17,841 s | 2.00x |
 | 2 | 49/49 | 8684.7 s | 24,864 s | 49/49 | 4315.6 s | 22,612 s | 2.01x |
 | 3 | 49/49 | 8747.4 s | 27,709 s | 49/49 | 3518.3 s | 18,830 s | 2.49x |
-| 4 | **39/49** (not done at 14400 s) | — | 87,902 s* | 49/49 | 3149.7 s | 21,667 s | > 4.5x |
-| 5 | **13/49** (not done at 14400 s) | — | 263,789 s* | 49/49 | 7943.2 s | 34,480 s | > 1.8x |
+| 4 | **39/49** (not done at 14400 s) | — | 87,902 s* | 49/49 | 3149.7 s | 21,667 s | ≥ 4.48x |
+| 5 | **13/49** (not done at 14400 s) | — | 263,789 s* | 49/49 | 7943.2 s | 34,480 s | ≥ 1.78x |
 
 \* Accumulated until the 14400 s cap without completing. The figure is
 not comparable to a completed update.
@@ -191,8 +192,9 @@ not comparable to a completed update.
 In baseline seed 5 the DODAG collapses after ~1200 s: 64–69 % of the nodes
 are parentless and progress stops at about page 59 of 180. In seed 4,
 20–27 % of the nodes are parentless and progress stops at about page 151.
-For seeds 4 and 5, the speedup is a lower bound, computed against the
-14400 s cap.
+For seeds 4 and 5, the speedup is a lower bound. ALL DONE is measured from
+the update start at the BR (~301 s), so the baseline's bound is the time
+from the update start to the 14400 s cap (~14100 s).
 
 Aggregate over the five seeds (mean ± std [min, max]):
 
@@ -215,7 +217,15 @@ Reading the table:
 - **Completion.** v8 verified the image on every node in all five seeds.
   The stock schedule did so in three.
 - **Speed.** On the three seeds that both complete, v8 is 2.0–2.5x faster.
-  Its per-node maximum is lower in every seed.
+  - The two clients do not follow the same rule. The baseline's OTA client
+    falls back to other IPv6 neighbours as a source when its parent makes no
+    progress (`ota_sched_alt_source_allowed()` returns 1). v8's client
+    requests only from its RPL preferred parent while the OTA schedule is
+    installed. The speedup therefore measures the scheduler together with
+    this client difference, not the scheduler alone.
+  - Its per-node maximum is lower in four of the five seeds. In seed 5 it is
+    higher (7889 s against 2286 s), and the baseline's figure covers only
+    the 13 nodes that verified the image.
 - **Energy.**
   - On the three completed seeds, the network's total radio-on time is lower
     with v8 (-15 % on average). Seed 1 is the exception: +1.7 %.
@@ -230,7 +240,7 @@ Reading the table:
   - v8's parentless time is still lower than the baseline's in every seed:
     in seed 4 it is 16.0 % against 18.4 %, and in seed 5 it is 24.9 %
     against 64.5 %.
-  - Seed 5 is the hard topology for both. v8 needs 7943 s there, where the
+  - Seed 5 is the hard seed for both. v8 needs 7943 s there, where the
     baseline stalls at 13/49.
 - **Traffic.**
   - v8 has 5x fewer request timeouts.

@@ -516,3 +516,51 @@ fallback. With an equal client rule, and in this RPL configuration, the
 remaining advantage of OTA-TSCH is completion on the two hardest seeds; it
 is not faster on the median and uses about twice the radio-on time. The
 same fair comparison with the default RPL configuration has not been run.
+
+## 10. Fair client with the default RPL configuration (seeds 1–20)
+
+The comparison of section 9 repeated with the default RPL configuration
+used by sections 4, 5 and 7: the baseline is built with only
+`-DOTA_DEFAULT_CONF_ALT_SOURCE=0`; OTA-TSCH is not rerun (seeds 1–5 from
+section 5, seeds 6–20 from section 7). No baseline run logged a fallback
+switch. Data: `docs/results/baseline-no-fallback-default/`
+(`compare.md` from `scripts/analysis/compare_nofbdef.py`).
+
+| Seed | Orchestra, fallback on | Orchestra, fallback off | OTA-TSCH (v8) | v8 speedup (fallback-off time ÷ v8 time) | radio-on fallback off | radio-on v8 |
+|---|---|---|---|---|---|---|
+| 1 | 49/49, 5585.6 s | 49/49, 3596.3 s | 49/49, 2786.9 s | 1.29x | 10,179 s | 17,841 s |
+| 2 | 49/49, 8684.7 s | 49/49, 2705.4 s | 49/49, 4315.6 s | 0.63x | 8,396 s | 22,612 s |
+| 3 | 49/49, 8747.4 s | 49/49, 2117.6 s | 49/49, 3518.3 s | 0.60x | 7,086 s | 18,830 s |
+| 4 | 39/49, cap | 34/49, cap | 49/49, 3149.7 s |  | 76,391 s | 21,667 s |
+| 5 | 13/49, cap | 49/49, 9687.8 s | 49/49, 7943.2 s | 1.22x | 25,426 s | 34,480 s |
+| 6 | 49/49, 7650.9 s | 49/49, 5461.1 s | 49/49, 3473.2 s | 1.57x | 12,689 s | 21,555 s |
+| 7 | 49/49, 8750.2 s | 49/49, 3052.4 s | 49/49, 6968.8 s | 0.44x | 8,325 s | 25,521 s |
+| 8 | 24/49, cap | 49/49, 2973.6 s | 49/49, 3735.5 s | 0.80x | 8,211 s | 21,529 s |
+| 9 | 38/49, cap | 49/49, 3296.0 s | 49/49, 2790.6 s | 1.18x | 8,671 s | 17,530 s |
+| 10 | 36/49, cap | 49/49, 3395.5 s | 49/49, 2826.3 s | 1.20x | 9,036 s | 19,108 s |
+| 11 | 40/49, cap | 49/49, 3115.1 s | 49/49, 2667.6 s | 1.17x | 9,296 s | 18,038 s |
+| 12 | 35/49, cap | 49/49, 3526.0 s | 49/49, 3737.5 s | 0.94x | 11,806 s | 22,360 s |
+| 13 | 20/49, cap | 49/49, 3034.2 s | 49/49, 2331.4 s | 1.30x | 8,064 s | 14,493 s |
+| 14 | 35/49, cap | 31/49, cap | 49/49, 4890.2 s |  | 134,500 s | 30,562 s |
+| 15 | 38/49, cap | 49/49, 3612.2 s | 49/49, 2306.7 s | 1.57x | 9,657 s | 15,200 s |
+| 16 | 39/49, cap | 49/49, 3568.8 s | 49/49, 2613.2 s | 1.37x | 9,977 s | 18,773 s |
+| 17 | 37/49, cap | 49/49, 2979.8 s | 49/49, 2995.1 s | 0.99x | 9,802 s | 21,986 s |
+| 18 | 44/49, cap | 49/49, 3256.2 s | 49/49, 3354.1 s | 0.97x | 8,543 s | 19,136 s |
+| 19 | 33/49, cap | 49/49, 4865.6 s | 34/49, cap |  | 15,237 s | 101,195 s |
+| 20 | 37/49, cap | 49/49, 2976.4 s | 49/49, 2457.7 s | 1.21x | 9,229 s | 15,973 s |
+
+- **Completion.** Baseline without fallback 18/20 (stalls on seeds 4 and
+  14), OTA-TSCH 19/20 (stalls on seed 19, section 7), baseline with
+  fallback 5/20.
+- **Speed.** On the 17 seeds both complete, OTA-TSCH's speedup is 1.09x
+  on average and 1.18x at the median (0.44–1.57x); it is faster on 10
+  seeds and slower on 7. Mean ALL DONE is 3668 s for the baseline and
+  3578 s for OTA-TSCH.
+- **Energy.** On those 17 seeds, total radio-on time averages 10,258 s for
+  the baseline and 20,292 s for OTA-TSCH, about twice as much.
+
+Sections 9 and 10 agree: against a baseline whose OTA client follows the
+same parent-only rule, OTA-TSCH's speed advantage is small (median
+1.0–1.2x) and its radio-on time is about twice as high; the completion
+difference is one or two seeds out of twenty. The large gaps of sections
+5 and 7 measure the baseline client's fallback as much as the schedule.

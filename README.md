@@ -73,3 +73,7 @@ Fair-client check (report section 9): with the baseline OTA client also
 restricted to its RPL parent (`-DOTA_DEFAULT_CONF_ALT_SOURCE=0`), the stock
 schedule completes 18/20 seeds against 20/20 for OTA-TSCH, at about the
 same median speed and about half the radio-on time.
+
+With the default RPL configuration (report section 10), the fair-client
+baseline completes 18/20 seeds against 19/20 for OTA-TSCH; OTA-TSCH is
+1.18x faster at the median and uses about twice the radio-on time.

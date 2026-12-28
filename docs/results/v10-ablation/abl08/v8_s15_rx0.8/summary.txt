@@ -1,0 +1,15 @@
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.6 s
+BR ALL DONE after: 3848.6 s
+per-node OTA time [s]: min 725.5 / median 2678.2 / max 3753.8
+  total chunks received   : 141120
+  total duplicates        : 288
+  total chunk CRC errors  : 0
+  total parity recoveries : 83
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 1913
+  total NOTREADY          : 11750
+  total chunks sent       : 148349
+radio during update: avg rx 410.4 s, avg tx 19.2 s, avg duty cycle 11.57 % (max 22.12 %)
+wrote /home/claude/work/v10runs/abl08/v8_s15_rx0.8/nodes.csv

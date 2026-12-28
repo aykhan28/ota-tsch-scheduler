@@ -1,0 +1,14 @@
+nodes: 49 (+BR), image verified: 35
+update started at BR: 300.8 s
+per-node OTA time [s]: min 3386.7 / median 4475.9 / max 11782.5
+  total chunks received   : 100800
+  total duplicates        : 359
+  total chunk CRC errors  : 0
+  total parity recoveries : 7
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 4804
+  total NOTREADY          : 14376
+  total chunks sent       : 80908
+nodes WITHOUT verified image: [5, 7, 13, 20, 22, 24, 26, 28, 33, 39, 42, 48, 49, 50]
+wrote /home/claude/work/v10runs/abl08/base_s16_rx0.8/nodes.csv

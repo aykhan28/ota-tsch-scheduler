@@ -1,0 +1,3 @@
+exit=0 wall=803s
+4514665776	ID:1	[INFO: OTA       ] ALL DONE 49/49 nodes in 4214112 ms, sending END
+switch_req=33 switched=32 nack=1 giveup=0

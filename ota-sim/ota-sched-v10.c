@@ -123,6 +123,9 @@
 #define OTA_V10_RXW 0
 #endif
 
+#ifndef OTA_V10_LM_DEBUG
+#define OTA_V10_LM_DEBUG 0
+#endif
 #define OTA_V10_LM_PORT       (OTA_UDP_PORT + 1)
 #define OTA_V10_LM_RETRY      (CLOCK_SECOND * 8)
 #define OTA_V10_LM_MAX_TRIES  5
@@ -414,9 +417,22 @@ count_tx(const linkaddr_t *dest, int status, int numtx)
   }
 }
 /*---------------------------------------------------------------------------*/
+/* LINKMODE frames are kept out of the link statistics: they travel on the
+ * busy shared 31 cell, and a lost one (8 transmissions, no ACK) adds the
+ * no-ACK penalty to the ETX of the parent-child link, which raised the
+ * child's rank and, without the extra cells, made the RPL tree fall apart
+ * (lossy channel 0.8, seed 4, 28 Dec). */
 void
 __wrap_link_stats_packet_sent(const linkaddr_t *lladdr, int status, int numtx)
 {
+  if(packetbuf_attr(PACKETBUF_ATTR_NETWORK_ID) == UIP_PROTO_UDP &&
+     packetbuf_attr(PACKETBUF_ATTR_CHANNEL) == UIP_HTONS(OTA_V10_LM_PORT)) {
+#if OTA_V10_LM_DEBUG
+    LOG_INFO("v10: LINKMODE frame to %u: status %d numtx %d\n",
+             lladdr != NULL ? node_id_of(lladdr) : 0, status, numtx);
+#endif
+    return;
+  }
   count_tx(lladdr, status, numtx);
   __real_link_stats_packet_sent(lladdr, status, numtx);
 }

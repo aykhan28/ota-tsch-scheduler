@@ -213,6 +213,43 @@
 #define OTA_DONE_RETRY (CLOCK_SECOND * 20)
 #endif
 
+/* v10 part "Trickle page announcement": a node that answered NOTREADY
+ * announces with Trickle when it holds the waited-for page, and a child that
+ * got NOTREADY waits for that announcement from its source (with a longer
+ * fallback time-out) instead of polling every OTA_NOTREADY_BACKOFF. 0 = off
+ * (original protocol). */
+#ifdef OTA_CONF_TRICKLE_HAVE
+#define OTA_TRICKLE_HAVE OTA_CONF_TRICKLE_HAVE
+#else
+#define OTA_TRICKLE_HAVE 0
+#endif
+#ifdef OTA_CONF_HAVE_IMIN
+#define OTA_HAVE_IMIN OTA_CONF_HAVE_IMIN
+#else
+#define OTA_HAVE_IMIN (CLOCK_SECOND / 2)
+#endif
+#ifdef OTA_CONF_HAVE_IMAX
+#define OTA_HAVE_IMAX OTA_CONF_HAVE_IMAX
+#else
+#define OTA_HAVE_IMAX 5 /* 0.5 s * 2^5 = 16 s */
+#endif
+#ifdef OTA_CONF_HAVE_K
+#define OTA_HAVE_K OTA_CONF_HAVE_K
+#else
+#define OTA_HAVE_K 1
+#endif
+/* At most this many HAVEs per new page; the timer keeps running silently. */
+#ifdef OTA_CONF_HAVE_MAX_TX
+#define OTA_HAVE_MAX_TX OTA_CONF_HAVE_MAX_TX
+#else
+#define OTA_HAVE_MAX_TX 3
+#endif
+#ifdef OTA_CONF_HAVE_FALLBACK
+#define OTA_HAVE_FALLBACK OTA_CONF_HAVE_FALLBACK
+#else
+#define OTA_HAVE_FALLBACK (CLOCK_SECOND * 20)
+#endif
+
 /* v10: schedule mode the BR (operator) puts in its ANNOUNCE (OTA_MODE_*). */
 #ifdef OTA_CONF_ROOT_MODE
 #define OTA_ROOT_MODE OTA_CONF_ROOT_MODE

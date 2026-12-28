@@ -243,10 +243,16 @@ uint8_t ota_v8_child_allowed(const linkaddr_t *child);
 #define V8_RX_ALLOWED(p)    ota_v8_rx_allowed(p)
 #define V8_TX_ALLOWED()     ota_v8_tx_allowed()
 #define V8_CHILD_ALLOWED(c) ota_v8_child_allowed(c)
+/* v10 part "RX window" (from v9a): with the gate on, the RX cells for the
+ * parent are installed only while the OTA client has a request outstanding. */
+uint8_t ota_v8_rxw_gate(void);
+static uint8_t rxw_on;
+#define V8_RXW_OPEN()       (!ota_v8_rxw_gate() || rxw_on)
 #else
 #define V8_RX_ALLOWED(p)    1
 #define V8_TX_ALLOWED()     1
 #define V8_CHILD_ALLOWED(c) 1
+#define V8_RXW_OPEN()       1
 #endif
 
 /*---------------------------------------------------------------------------*/
@@ -417,7 +423,7 @@ compute_cfg(struct sched_cfg *cfg)
   /* RX cells: the parent's candidate window minus the own Orchestra unicast
    * slots. Early RX shutdown once the image is verified. */
   if(parent_addr != NULL && !image_complete() &&
-     V8_RX_ALLOWED(node_id_of(parent_addr))) {
+     V8_RX_ALLOWED(node_id_of(parent_addr)) && V8_RXW_OPEN()) {
     cfg->parent_id = node_id_of(parent_addr);
     for(j = 0; j < OTA_SCHED_RX_WINDOW; j++) {
       uint16_t ts = cand_ts(cfg->parent_id, j);
@@ -644,6 +650,25 @@ void
 ota_v8_refresh(void)
 {
   refresh();
+}
+/*---------------------------------------------------------------------------*/
+static struct ctimer rxw_timer;
+static void
+rxw_cb(void *ptr)
+{
+  refresh();
+}
+void
+ota_v8_rx_window(uint8_t on)
+{
+  on = on ? 1 : 0;
+  if(rxw_on == on) {
+    return;
+  }
+  rxw_on = on;
+  /* Deferred (as v9a): a close immediately followed by an open (next page)
+   * installs nothing. */
+  ctimer_set(&rxw_timer, 1, rxw_cb, NULL);
 }
 #endif
 /*---------------------------------------------------------------------------*/

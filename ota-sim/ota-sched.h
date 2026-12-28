@@ -26,4 +26,8 @@ void ota_sched_update_end(const ota_info_t *info, uint8_t image_ok);
  * hook returns 1 (unchanged client behaviour). */
 uint8_t ota_sched_alt_source_allowed(void);
 
+/* v9a / v10 part "RX window": the OTA client tells the scheduler whether a
+ * page request is outstanding (1) or not (0). The default hook ignores it. */
+void ota_sched_rx_window(uint8_t on);
+
 #endif /* OTA_SCHED_H_ */

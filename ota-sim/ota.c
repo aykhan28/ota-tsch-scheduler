@@ -64,6 +64,14 @@ static clock_time_t last_rx;
 static clock_time_t t_begin;
 static uint32_t elapsed_ms;
 static process_event_t ev_start, ev_progress, ev_notready, ev_stop;
+#if OTA_TRICKLE_HAVE
+static process_event_t ev_have;
+static struct trickle_timer tt_have;
+static uint16_t have_wait_page = 0xffff; /* lowest page answered NOTREADY */
+static uip_ipaddr_t cur_src;
+static uint16_t have_tx, have_rx_used;
+static uint8_t have_burst; /* HAVEs sent since the last new page */
+#endif
 
 /* Page CRCs of verified pages (sent along with each chunk). */
 static uint16_t page_crcs[OTA_NUM_PAGES];
@@ -313,6 +321,10 @@ static void
 enter_update(void)
 {
   memset(&stats, 0, sizeof(stats));
+#if OTA_TRICKLE_HAVE
+  have_wait_page = 0xffff;
+  have_tx = have_rx_used = 0;
+#endif
   clear_jobs();
   done_acked = 0;
   image_ok = is_root;
@@ -343,9 +355,18 @@ leave_update(void)
   ctimer_stop(&done_timer);
   ctimer_stop(&status_timer);
   process_post(&ota_client_process, ev_stop, NULL);
+#if OTA_TRICKLE_HAVE
+  if(tt_have.i_cur != TRICKLE_TIMER_IS_STOPPED) {
+    trickle_timer_stop(&tt_have);
+  }
+  have_wait_page = 0xffff;
+#endif
   if(was_active) {
     LOG_INFO("END v=%u image=%s\n", info.version, image_ok ? "OK" : "INCOMPLETE");
     stats_report();
+#if OTA_TRICKLE_HAVE
+    LOG_INFO("HAVE v=%u sent=%u used=%u\n", info.version, have_tx, have_rx_used);
+#endif
     energest_report("update-total");
     ota_sched_update_end(&info, image_ok);
   }
@@ -415,6 +436,64 @@ send_notready(const uip_ipaddr_t *to)
   m.pages_have = pages_done;
   send_msg(&m, sizeof(m), offsetof(ota_msg_notready_t, crc), to);
 }
+#if OTA_TRICKLE_HAVE
+/*---------------------------------------------------------------------------*/
+/* v10 Trickle page announcement                                             */
+/*---------------------------------------------------------------------------*/
+static void
+have_send(void *ptr, uint8_t suppress)
+{
+  uip_ipaddr_t mcast;
+  ota_msg_have_t m;
+
+  if(suppress == TRICKLE_TIMER_TX_SUPPRESS || !update_active ||
+     have_burst >= OTA_HAVE_MAX_TX) {
+    return;
+  }
+  have_burst++;
+  m.type = OTA_MSG_HAVE;
+  m.version = info.version;
+  m.pages_have = pages_done;
+  uip_create_linklocal_allnodes_mcast(&mcast);
+  send_msg(&m, sizeof(m), offsetof(ota_msg_have_t, crc), &mcast);
+  have_tx++;
+}
+/*---------------------------------------------------------------------------*/
+/* A page some neighbour was told NOTREADY for is now complete. */
+static void
+have_page_done(void)
+{
+  if(have_wait_page == 0xffff || pages_done <= have_wait_page) {
+    return;
+  }
+  have_wait_page = 0xffff;
+  have_burst = 0;
+  if(tt_have.i_cur == TRICKLE_TIMER_IS_STOPPED) {
+    trickle_timer_set(&tt_have, have_send, NULL);
+  }
+  trickle_timer_inconsistency(&tt_have);
+}
+/*---------------------------------------------------------------------------*/
+static void
+handle_have(const uip_ipaddr_t *from, const uint8_t *buf, uint16_t len)
+{
+  ota_msg_have_t m;
+
+  if(len != sizeof(m) || !msg_crc_ok(buf, len, offsetof(ota_msg_have_t, crc))) {
+    return;
+  }
+  memcpy(&m, buf, sizeof(m));
+  if(!update_active || m.version != info.version) {
+    return;
+  }
+  if(m.pages_have == pages_done && tt_have.i_cur != TRICKLE_TIMER_IS_STOPPED) {
+    trickle_timer_consistency(&tt_have);
+  }
+  if(!image_ok && m.pages_have > rx_page && uip_ipaddr_cmp(from, &cur_src)) {
+    process_post(&ota_client_process, ev_have, NULL);
+  }
+}
+#endif /* OTA_TRICKLE_HAVE */
 /*---------------------------------------------------------------------------*/
 static void
 handle_req(const uip_ipaddr_t *from, const uint8_t *buf, uint16_t len)
@@ -444,6 +523,11 @@ handle_req(const uip_ipaddr_t *from, const uint8_t *buf, uint16_t len)
   }
   if(m.page >= pages_done) {
     send_notready(from);
+#if OTA_TRICKLE_HAVE
+    if(m.page < have_wait_page) {
+      have_wait_page = m.page;
+    }
+#endif
     return;
   }
   m.mask &= DATA_MASK(ota_page_chunks(m.page)) | PARITY_BIT;
@@ -663,6 +747,9 @@ page_check(void)
   } else {
     page_crcs[rx_page] = rx_page_crc;
     pages_done = ++rx_page;
+#if OTA_TRICKLE_HAVE
+    have_page_done();
+#endif
     rx_mask = 0;
     if(pages_done % 20 == 0 || pages_done == info.num_pages) {
       LOG_INFO("progress %u/%u pages\n", pages_done, info.num_pages);
@@ -862,6 +949,7 @@ PROCESS_THREAD(ota_client_process, ev, data)
     while(!stop && !image_ok) {
       /* Fetch pages one by one from the selected source. */
       while(!stop && rx_page < info.num_pages) {
+        ota_sched_rx_window(0); /* v9a: closed between requests (re-opened just before the next one) */
         src = pick_source();
         if(src == NULL) {
           etimer_set(&et, CLOCK_SECOND);
@@ -870,6 +958,10 @@ PROCESS_THREAD(ota_client_process, ev, data)
           continue;
         }
         req_page = rx_page;
+#if OTA_TRICKLE_HAVE
+        uip_ipaddr_copy(&cur_src, src);
+#endif
+        ota_sched_rx_window(1); /* v9a: listen in OTA RX cells only while a request is outstanding */
         send_req(src);
         last_rx = clock_time();
         etimer_set(&et, OTA_REQ_TIMEOUT);
@@ -889,9 +981,21 @@ PROCESS_THREAD(ota_client_process, ev, data)
           }
           if(ev == ev_notready) {
             src_stall++;
+            ota_sched_rx_window(0); /* v9a: no data expected during the back-off */
+#if OTA_TRICKLE_HAVE
+            /* wait for the source's HAVE (Trickle), or fall back to polling */
+            etimer_set(&et, OTA_HAVE_FALLBACK / 2
+                       + random_rand() % (OTA_HAVE_FALLBACK / 2 + 1));
+            PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&et) || ev == ev_stop || ev == ev_have);
+            if(ev == ev_have) {
+              have_rx_used++;
+              src_stall = 0;
+            }
+#else
             etimer_set(&et, OTA_NOTREADY_BACKOFF / 2
                        + random_rand() % (OTA_NOTREADY_BACKOFF / 2 + 1));
             PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&et) || ev == ev_stop);
+#endif
             stop = (ev == ev_stop);
             break;
           }
@@ -1075,6 +1179,11 @@ udp_rx(struct simple_udp_connection *c, const uip_ipaddr_t *sender_addr,
   case OTA_MSG_ANN_REQ:
     handle_ann_req(sender_addr, buf, datalen);
     break;
+#if OTA_TRICKLE_HAVE
+  case OTA_MSG_HAVE:
+    handle_have(sender_addr, buf, datalen);
+    break;
+#endif
   }
 }
 /*---------------------------------------------------------------------------*/
@@ -1087,6 +1196,10 @@ ota_init(uint8_t root)
   ev_progress = process_alloc_event();
   ev_notready = process_alloc_event();
   ev_stop = process_alloc_event();
+#if OTA_TRICKLE_HAVE
+  ev_have = process_alloc_event();
+  trickle_timer_config(&tt_have, OTA_HAVE_IMIN, OTA_HAVE_IMAX, OTA_HAVE_K);
+#endif
   simple_udp_register(&udp_conn, OTA_UDP_PORT, NULL, OTA_UDP_PORT, udp_rx);
   trickle_timer_config(&tt, OTA_TRICKLE_IMIN, OTA_TRICKLE_IMAX, OTA_TRICKLE_K);
   process_start(&ota_server_process, NULL);

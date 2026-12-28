@@ -27,6 +27,12 @@
  *     of the update (OTA_V10_SWITCH_BACK=0).
  *   Any other mode: logged, default mode used.
  *
+ * Optional parts (compile-time, for the ablation):
+ *   OTA_V10_CONF_RXW=1: v9a RX window on the dedicated cells (modes 1, 2).
+ *   OTA_V10_CONF_EXTRA=0: mode 2 without the extra common cells.
+ *   OTA_CONF_TRICKLE_HAVE=1 (ota.c): Trickle page announcement replaces
+ *     NOTREADY polling (all modes).
+ *
  * Retransmission counts come from link_stats_packet_sent() (wrapped by the
  * linker, see Makefile), which TSCH calls for every unicast frame with the
  * frame still in the packetbuf.
@@ -102,6 +108,21 @@
 #define OTA_V10_DATA_MIN_LEN OTA_CHUNK_SIZE
 #endif
 
+/* Ablation: OTA_V10_CONF_EXTRA=0 leaves out the extra common cells in
+ * mode 2 (only the per-link switch remains). */
+#ifdef OTA_V10_CONF_EXTRA
+#define OTA_V10_EXTRA OTA_V10_CONF_EXTRA
+#else
+#define OTA_V10_EXTRA 1
+#endif
+
+/* Part "RX window" (v9a): dedicated RX cells only while a request is open. */
+#ifdef OTA_V10_CONF_RXW
+#define OTA_V10_RXW OTA_V10_CONF_RXW
+#else
+#define OTA_V10_RXW 0
+#endif
+
 #define OTA_V10_LM_PORT       (OTA_UDP_PORT + 1)
 #define OTA_V10_LM_RETRY      (CLOCK_SECOND * 8)
 #define OTA_V10_LM_MAX_TRIES  5
@@ -136,6 +157,7 @@ void ota_v8_update_begin(const ota_info_t *info);
 void ota_v8_update_end(const ota_info_t *info, uint8_t image_ok);
 uint8_t ota_v8_alt_source_allowed(void);
 void ota_v8_refresh(void);
+void ota_v8_rx_window(uint8_t on);
 void __real_link_stats_packet_sent(const linkaddr_t *lladdr, int status, int numtx);
 void __wrap_link_stats_packet_sent(const linkaddr_t *lladdr, int status, int numtx);
 
@@ -441,6 +463,19 @@ ota_v8_child_allowed(const linkaddr_t *child)
   l = link_find(child, 0);
   return l != NULL && l->state == LINK_DEDICATED;
 }
+uint8_t
+ota_v8_rxw_gate(void)
+{
+  return OTA_V10_RXW;
+}
+/*---------------------------------------------------------------------------*/
+void
+ota_sched_rx_window(uint8_t on)
+{
+  if(OTA_V10_RXW && update_on && active_mode != OTA_MODE_EXTRA_COMMON) {
+    ota_v8_rx_window(on);
+  }
+}
 /*---------------------------------------------------------------------------*/
 /* Orchestra rules                                                           */
 /*---------------------------------------------------------------------------*/
@@ -530,7 +565,8 @@ ota_sched_update_begin(const ota_info_t *info)
     simple_udp_register(&lm_conn, OTA_V10_LM_PORT, NULL, OTA_V10_LM_PORT, lm_rx);
     lm_registered = 1;
   }
-  if(active_mode != OTA_MODE_DEDICATED) {
+  if(active_mode != OTA_MODE_DEDICATED &&
+     (OTA_V10_EXTRA || active_mode == OTA_MODE_EXTRA_COMMON)) {
     extra_common_add();
   }
   if(active_mode != OTA_MODE_EXTRA_COMMON) {

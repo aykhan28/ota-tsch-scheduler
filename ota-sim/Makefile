@@ -52,6 +52,11 @@ ifeq ($(OTA_RPL_STORING),1)
     # Schedule mode the BR announces (operator's choice, OTA_MODE_* in ota-msg.h)
     OTA_ROOT_MODE ?= 0
     CFLAGS += -DOTA_CONF_ROOT_MODE=$(OTA_ROOT_MODE)
+    # v10 parts for the ablation: v9a RX window, Trickle page announcement
+    OTA_V10_RXW ?= 0
+    OTA_V10_HAVE ?= 0
+    OTA_V10_EXTRA ?= 1
+    CFLAGS += -DOTA_V10_CONF_RXW=$(OTA_V10_RXW) -DOTA_CONF_TRICKLE_HAVE=$(OTA_V10_HAVE) -DOTA_V10_CONF_EXTRA=$(OTA_V10_EXTRA)
   endif
   ifeq ($(OTA_SCHED_TSCH),1)
     PROJECT_SOURCEFILES += ota-sched-tsch.c

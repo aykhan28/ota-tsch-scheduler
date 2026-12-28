@@ -24,21 +24,23 @@ Aşağıda **[görüşmede kararlaştı]** ve **[önerim]** ayrı işaretli. Ön
 - Özel hücreler v8'in hücreleri (ota-sched-tsch.c olduğu gibi kullanılıyor; v10 yalnız hangi bağlantıda açık olacağına karar veriyor). Çocuk RX hücrelerini yalnız ebeveyni geçiş istediyse kuruyor; böylece v8'in boşta dinleme maliyeti yalnız geçen bağlantılarda ödeniyor.
 - MAC gönderim sayısı: TSCH her unicast çerçeveden sonra link_stats_packet_sent() çağırıyor; v10 bu çağrıyı bağlayıcıyla sarıyor (--wrap), Contiki çekirdeğine dokunmuyor.
 
-## 3. Trickle
+## 3. Trickle ve RX penceresi
 - Trickle ayrı bir parça olarak eklenecek. **[görüşmede kararlaştı]**
 - Düzeltme: görüşmede "v9'daki radyo tasarrufunun büyük kısmı Trickle'dan geliyor" dendi. Kayıtlara göre bu doğru değil. v9a'nın tek değişikliği "RX penceresi yalnız sayfa isteği açıkken açık" idi (LOG 33, ~17:48 UTC); tasarruf oradan. ANNOUNCE ise zaten baştan beri Trickle ile yayılıyor (ota.c).
-- Bu yüzden "Trickle parçası"nın ne olacağı açık soru. Seçenekler **[önerim]**: (a) Deluge benzeri, Trickle hızında "elimde N sayfa var" duyurusu; NOTREADY ile tekrar tekrar sormayı azaltır. (b) v9a'nın RX penceresini ayrı parça olarak eklemek. 4. adımdan önce Aykhan'a sorulacak.
+- 28 Ara 07:28 Aykhan'ın kararı: ikisi de ayrı parça. **[karar]**
+- Parça A, Trickle sayfa duyurusu (OTA_V10_HAVE=1) **[önerim, ayrıntı]**: bir düğüm bir çocuğa NOTREADY dediğinde o sayfayı hatırlıyor; o sayfa tamamlanınca Trickle zamanlayıcısıyla "elimde N sayfa var" (HAVE) yayını yapıyor (Imin 0,5 s, 5 ikiye katlama, k=1; aynı sayıyı duyan komşu susuyor; yeni sayfa başına en çok 3 yayın, sonra zamanlayıcı sessiz çalışıyor. İlk denemede bu sınır yoktu ve seed 4, 0,8 kanalda 49 düğüm 10929 HAVE yaydı). NOTREADY alan çocuk 2,5-5 s'de bir yeniden sormak yerine kendi kaynağından HAVE bekliyor; gelmezse 10-20 s sonra yine soruyor. Yayın 31'lik ortak hücreden gidiyor. Bütün modlarda çalışıyor.
+- Parça B, RX penceresi (OTA_V10_RXW=1): v9a'nın kodu olduğu gibi; özel hücrelerdeki RX yalnız istek açıkken kurulu. Yalnız özel hücre kullanan bağlantılarda (mod 1, mod 2'de geçen bağlantılar) etkisi var. Not: v9a'nın her pencere değişiminde TX hücrelerini de yeniden kurması (v9b'nin düzelttiği) aynen duruyor.
 
 ## 4. Deneme kolları (her parça tek tek kapatılarak)
-**[önerim]**, her kol 20 seed:
-1. Orchestra, yedek kaynak kapalı (referans)
-2. v8 (referans)
-3. v10 mod 0: yalnız ek ortak hücre
-4. v10 tam: ek ortak hücre + geçiş + Trickle parçası
-5. Tam, Trickle parçası kapalı
-6. Tam, geçiş kapalı
-7. Tam, ek ortak hücre kapalı (yalnız geçiş)
-8. Kontrol: v10 mod 1, v8 ile aynı sonucu vermeli (mod 1 uygulanınca)
+**[önerim]**, her kol 20 seed (betik: scripts/run_arm.sh):
+1. base: Orchestra, yedek kaynak kapalı (referans)
+2. v8: v10 mod 1 (v8 ile birebir aynı olduğu seed 4'te gösterildi)
+3. m0: v10 mod 0, yalnız ek ortak hücre
+4. full: mod 2 + RX penceresi + Trickle sayfa duyurusu
+5. full-have: tam, Trickle duyurusu kapalı
+6. full-rxw: tam, RX penceresi kapalı
+7. full-switch: tam, geçiş kapalı (= mod 0 + Trickle duyurusu)
+8. full-extra: tam, ek ortak hücre kapalı (yalnız geçiş)
 
 ## 5. Kayıplı kanal
 - Önce kayıplı kanalda denenecek. **[görüşmede kararlaştı]**

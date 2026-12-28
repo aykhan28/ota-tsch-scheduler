@@ -22,6 +22,7 @@
 #define OTA_MSG_DONE       5 /* node -> BR: image received and verified     */
 #define OTA_MSG_DONE_ACK   6 /* BR -> node                                  */
 #define OTA_MSG_ANN_REQ    7 /* node -> neighbour: unicast me the ANNOUNCE  */
+#define OTA_MSG_HAVE       8 /* v10: node -> all (Trickle, link-local bcast): pages I hold */
 
 #define OTA_PHASE_NONE     0
 #define OTA_PHASE_UPDATE   1 /* "update başlıyor" etiketi: switch to OTA mode */
@@ -98,5 +99,14 @@ typedef struct __attribute__((packed)) {
   uint16_t version;
   uint16_t crc;
 } ota_msg_ann_req_t;
+
+/* v10 (OTA_CONF_TRICKLE_HAVE): "I hold pages 0..pages_have-1", sent with a
+ * Trickle timer once a page some child was told NOTREADY for is complete. */
+typedef struct __attribute__((packed)) {
+  uint8_t type;
+  uint16_t version;
+  uint16_t pages_have;
+  uint16_t crc;
+} ota_msg_have_t;
 
 #endif /* OTA_MSG_H_ */

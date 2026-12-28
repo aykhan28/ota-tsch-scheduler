@@ -37,3 +37,9 @@ ota_sched_alt_source_allowed(void)
   return OTA_DEFAULT_CONF_ALT_SOURCE;
 }
 /*---------------------------------------------------------------------------*/
+__attribute__((weak)) void
+ota_sched_rx_window(uint8_t on)
+{
+  (void)on;
+}
+/*---------------------------------------------------------------------------*/

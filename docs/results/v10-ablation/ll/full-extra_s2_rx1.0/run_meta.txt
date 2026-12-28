@@ -1,0 +1,2 @@
+exit=1 wall=1783s
+switch_req=133 switched=4 nack=9 giveup=120

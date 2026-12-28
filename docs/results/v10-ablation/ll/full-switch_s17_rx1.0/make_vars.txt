@@ -1,0 +1,1 @@
+CONTIKI=/home/claude/work/contiki-ng OTA_SCHED_TSCH=0 OTA_SCHED_V10=1 OTA_ROOT_MODE=0 OTA_V10_HAVE=1

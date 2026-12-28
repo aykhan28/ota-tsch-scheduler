@@ -239,7 +239,7 @@ announce_send_to(const uip_ipaddr_t *to)
   ota_msg_announce_t m;
 
   m.type = OTA_MSG_ANNOUNCE;
-  m.phase = info.phase;
+  m.phase = (info.phase & OTA_ANN_PHASE_MASK) | (uint8_t)(info.mode << OTA_ANN_MODE_SHIFT);
   m.version = info.version;
   m.image_size = info.image_size;
   m.image_crc32 = info.image_crc32;
@@ -355,11 +355,14 @@ static void
 handle_announce(const uint8_t *buf, uint16_t len)
 {
   ota_msg_announce_t m;
+  uint8_t mode;
 
   if(len != sizeof(m) || !msg_crc_ok(buf, len, offsetof(ota_msg_announce_t, crc))) {
     return;
   }
   memcpy(&m, buf, sizeof(m));
+  mode = m.phase >> OTA_ANN_MODE_SHIFT;
+  m.phase &= OTA_ANN_PHASE_MASK;
 
   if(m.version == info.version && m.phase == info.phase) {
     trickle_timer_consistency(&tt);
@@ -390,6 +393,7 @@ handle_announce(const uint8_t *buf, uint16_t len)
   info.num_pages = m.num_pages;
   info.chunk_size = m.chunk_size;
   info.chunks_per_page = m.chunks_per_page;
+  info.mode = mode;
   announce_kick();
 
   if(info.phase == OTA_PHASE_UPDATE) {
@@ -977,6 +981,7 @@ ota_root_start_update(void)
   info.num_pages = OTA_NUM_PAGES;
   info.chunk_size = OTA_CHUNK_SIZE;
   info.chunks_per_page = OTA_CHUNKS_PER_PAGE;
+  info.mode = OTA_ROOT_MODE;
 
   /* "New firmware arrived at the BR". */
   ota_image_generate(info.image_size, info.version);

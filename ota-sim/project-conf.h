@@ -57,6 +57,16 @@ extern struct orchestra_rule ota_sched_orchestra_rule;
                                &ota_sched_orchestra_rule, \
                                &unicast_per_neighbor_rpl_storing, \
                                &default_common }
+#elif OTA_RPL_STORING && OTA_SCHED_V10
+/* v10 rule (ota-sched-v10.c): after the unicast rule, so it only takes the
+ * unicast frames Orchestra would put on the common cell; before
+ * default_common, whose handle is this rule's handle + 1. */
+struct orchestra_rule;
+extern struct orchestra_rule ota_v10_rule;
+#define ORCHESTRA_CONF_RULES { &eb_per_time_source, \
+                               &unicast_per_neighbor_rpl_storing, \
+                               &ota_v10_rule, \
+                               &default_common }
 #elif OTA_RPL_STORING
 #define ORCHESTRA_CONF_RULES { &eb_per_time_source, \
                                &unicast_per_neighbor_rpl_storing, \

@@ -213,6 +213,13 @@
 #define OTA_DONE_RETRY (CLOCK_SECOND * 20)
 #endif
 
+/* v10: schedule mode the BR (operator) puts in its ANNOUNCE (OTA_MODE_*). */
+#ifdef OTA_CONF_ROOT_MODE
+#define OTA_ROOT_MODE OTA_CONF_ROOT_MODE
+#else
+#define OTA_ROOT_MODE OTA_MODE_DEFAULT
+#endif
+
 /* Fault injection: flip one random bit in N out of 10000 received DATA
  * messages to exercise the CRC/retransmission path (0 = off). */
 #ifdef OTA_CONF_BITERR_PER_10K
@@ -230,6 +237,7 @@ typedef struct {
   uint16_t num_pages;
   uint8_t chunk_size;
   uint8_t chunks_per_page;
+  uint8_t mode;              /* v10 schedule mode chosen by the operator */
 } ota_info_t;
 
 typedef struct {

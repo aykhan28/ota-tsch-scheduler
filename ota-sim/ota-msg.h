@@ -27,9 +27,19 @@
 #define OTA_PHASE_UPDATE   1 /* "update başlıyor" etiketi: switch to OTA mode */
 #define OTA_PHASE_END      2 /* transfer finished: restore normal operation  */
 
+/* v10: the operator's schedule mode travels in the upper 4 bits of the
+ * ANNOUNCE "phase" byte, so the message size does not change. A node that
+ * gets a mode it does not implement uses OTA_MODE_DEFAULT.                   */
+#define OTA_ANN_PHASE_MASK 0x0f
+#define OTA_ANN_MODE_SHIFT 4
+#define OTA_MODE_EXTRA_COMMON 0 /* extra shared common cells during update */
+#define OTA_MODE_DEDICATED    1 /* v8: per-link dedicated parent->child cells */
+#define OTA_MODE_MIXED        2 /* extra common + per-link switch to dedicated */
+#define OTA_MODE_DEFAULT      OTA_MODE_EXTRA_COMMON
+
 typedef struct __attribute__((packed)) {
   uint8_t type;
-  uint8_t phase;
+  uint8_t phase;            /* low 4 bits: phase, high 4 bits: v10 mode */
   uint16_t version;
   uint32_t image_size;
   uint32_t image_crc32;     /* end-to-end integrity of the whole image */

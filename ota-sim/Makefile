@@ -10,6 +10,8 @@ PROJECT_SOURCEFILES += ota.c ota-image.c ota-sched-default.c tsch-stale-watchdog
 # slotframe. Requires OTA_RPL_STORING=1. OTA_SCHED_TSCH=0 builds the
 # unmodified Orchestra baseline.
 OTA_SCHED_TSCH ?= 1
+# OTA_SCHED_V10=1 (with OTA_SCHED_TSCH=0) builds v10 (ota-sched-v10.c).
+OTA_SCHED_V10 ?= 0
 
 # Image size [KiB] and number of non-BR nodes the BR waits for
 OTA_IMAGE_KB ?= 180
@@ -38,6 +40,17 @@ OTA_RPL_STORING ?= 1
 ifeq ($(OTA_RPL_STORING),1)
   MAKE_ROUTING = MAKE_ROUTING_RPL_CLASSIC
   CFLAGS += -DOTA_RPL_STORING=1
+  ifeq ($(OTA_SCHED_V10),1)
+    # v10 (ota-sched-v10.c) replaces v8; set OTA_SCHED_TSCH=0 with it.
+    ifeq ($(OTA_SCHED_TSCH),1)
+      $(error OTA_SCHED_V10=1 needs OTA_SCHED_TSCH=0)
+    endif
+    PROJECT_SOURCEFILES += ota-sched-v10.c
+    CFLAGS += -DOTA_SCHED_V10=1
+    # Schedule mode the BR announces (operator's choice, OTA_MODE_* in ota-msg.h)
+    OTA_ROOT_MODE ?= 0
+    CFLAGS += -DOTA_CONF_ROOT_MODE=$(OTA_ROOT_MODE)
+  endif
   ifeq ($(OTA_SCHED_TSCH),1)
     PROJECT_SOURCEFILES += ota-sched-tsch.c
     CFLAGS += -DOTA_SCHED_TSCH=1

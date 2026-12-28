@@ -58,3 +58,22 @@ Five seeds, 50 nodes, 180 KB:
   total radio-on time. The baseline's OTA client can fall back to non-parent
   sources, while the OTA-TSCH client requests only from its RPL parent, so
   this figure is not the effect of the scheduler alone.
+
+Fifteen further seeds (6–20, report section 7): OTA-TSCH completed 14 of
+15, the stock schedule 2 of 15. Over seeds 1–20 that is 19/20 against
+5/20. Seed 19 stalls at 34/49 through an RPL rank-increase lockout that
+also hits the baseline; with that RPL limit off, v8 completes it.
+
+With the RPL rank-increase limit off (report section 8), OTA-TSCH completes
+20/20 seeds and the stock schedule 3/20. A full-log rerun shows the stock
+schedule's parent loss comes from unicast frames to non-parent, non-child
+neighbours, mostly the OTA client's fallback source.
+
+Fair-client check (report section 9): with the baseline OTA client also
+restricted to its RPL parent (`-DOTA_DEFAULT_CONF_ALT_SOURCE=0`), the stock
+schedule completes 18/20 seeds against 20/20 for OTA-TSCH, at about the
+same median speed and about half the radio-on time.
+
+With the default RPL configuration (report section 10), the fair-client
+baseline completes 18/20 seeds against 19/20 for OTA-TSCH; OTA-TSCH is
+1.18x faster at the median and uses about twice the radio-on time.

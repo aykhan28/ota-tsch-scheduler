@@ -1,0 +1,18 @@
+exit=0 wall=895s
+5673851776	ID:1	[INFO: OTA       ] ALL DONE 49/49 nodes in 5373456 ms, sending END
+
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.4 s
+BR ALL DONE after: 5373.5 s
+per-node OTA time [s]: min 769.7 / median 3001.1 / max 5360.3
+  total chunks received   : 141120
+  total duplicates        : 322
+  total chunk CRC errors  : 0
+  total parity recoveries : 61
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 2737
+  total NOTREADY          : 20229
+  total chunks sent       : 151240
+radio during update: avg rx 393.9 s, avg tx 17.8 s, avg duty cycle 7.71 % (max 18.71 %)
+wrote /home/claude/work/iv/v9b/ota_s11/nodes.csv

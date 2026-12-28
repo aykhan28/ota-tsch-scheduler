@@ -23,9 +23,17 @@ ota_sched_update_end(const ota_info_t *info, uint8_t image_ok)
            info->version, image_ok ? "ok" : "MISSING");
 }
 /*---------------------------------------------------------------------------*/
+/* OTA_DEFAULT_CONF_ALT_SOURCE=0 keeps the client on its RPL preferred parent
+ * (no fallback to non-parent neighbours) without a scheduler, so the stock
+ * Orchestra baseline can be run with the same client rule as OTA-TSCH.
+ * The default (1) is the original baseline behaviour. */
+#ifndef OTA_DEFAULT_CONF_ALT_SOURCE
+#define OTA_DEFAULT_CONF_ALT_SOURCE 1
+#endif
+
 __attribute__((weak)) uint8_t
 ota_sched_alt_source_allowed(void)
 {
-  return 1;
+  return OTA_DEFAULT_CONF_ALT_SOURCE;
 }
 /*---------------------------------------------------------------------------*/

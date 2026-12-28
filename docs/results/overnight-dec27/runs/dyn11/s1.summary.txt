@@ -1,0 +1,17 @@
+exit=1 wall=1333s
+dyncommon_switches=29
+
+nodes: 49 (+BR), image verified: 28
+update started at BR: 300.5 s
+per-node OTA time [s]: min 522.8 / median 1532.4 / max 2827.5
+  total chunks received   : 80640
+  total duplicates        : 35
+  total chunk CRC errors  : 0
+  total parity recoveries : 1
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 576
+  total NOTREADY          : 3163
+  total chunks sent       : 45625
+nodes WITHOUT verified image: [3, 5, 7, 8, 10, 11, 13, 20, 22, 24, 25, 26, 28, 35, 39, 41, 43, 44, 47, 48, 49]
+wrote /home/claude/work/iv/dyn11/base_nofbdef_s1/nodes.csv

@@ -1,0 +1,20 @@
+v8_s1 alldone=2787 maxdepth=5 meandepth=3.24 brchildren=5 maxfan=6
+v8_s2 alldone=4316 maxdepth=9 meandepth=4.50 brchildren=2 maxfan=5
+v8_s3 alldone=3518 maxdepth=7 meandepth=3.68 brchildren=3 maxfan=5
+v8_s4 alldone=3150 maxdepth=7 meandepth=3.92 brchildren=5 maxfan=5
+v8_s5 alldone=7943 maxdepth=9 meandepth=4.06 brchildren=2 maxfan=3
+v8_s6 alldone=3473 maxdepth=5 meandepth=2.65 brchildren=9 maxfan=9
+v8_s7 alldone=6969 maxdepth=8 meandepth=3.72 brchildren=5 maxfan=5
+v8_s8 alldone=3736 maxdepth=6 meandepth=3.32 brchildren=5 maxfan=5
+v8_s9 alldone=2791 maxdepth=6 meandepth=3.33 brchildren=5 maxfan=5
+v8_s10 alldone=2826 maxdepth=6 meandepth=3.04 brchildren=6 maxfan=6
+v8_s11 alldone=2668 maxdepth=7 meandepth=3.67 brchildren=2 maxfan=5
+v8_s12 alldone=3737 maxdepth=8 meandepth=3.53 brchildren=5 maxfan=5
+v8_s13 alldone=2331 maxdepth=5 meandepth=3.10 brchildren=4 maxfan=5
+v8_s14 alldone=4890 maxdepth=11 meandepth=4.38 brchildren=5 maxfan=5
+v8_s15 alldone=2307 maxdepth=9 meandepth=4.16 brchildren=2 maxfan=4
+v8_s16 alldone=2613 maxdepth=5 meandepth=3.00 brchildren=6 maxfan=6
+v8_s17 alldone=2995 maxdepth=6 meandepth=3.09 brchildren=5 maxfan=6
+v8_s18 alldone=3354 maxdepth=6 meandepth=3.43 brchildren=2 maxfan=6
+v8_s19 alldone=None
+v8_s20 alldone=2458 maxdepth=6 meandepth=3.12 brchildren=5 maxfan=5

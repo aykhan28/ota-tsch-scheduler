@@ -1,0 +1,99 @@
+--- /home/claude/work/v9a/src/ota-sched-tsch.c	2026-12-27 17:47:37.685570994 +0000
++++ src/ota-sched-tsch.c	2026-12-27 18:18:31.807527012 +0000
+@@ -366,6 +366,7 @@
+ /* v9a: RX cells only while the OTA client has a request outstanding. */
+ static uint8_t rxw_on = !OTA_SCHED_CONF_RXW_GATE;
+ static struct ctimer rxw_timer;
++static uint32_t installed_cfg_tx; /* v9b: the tx_mask compute_cfg asked for at the last full install */
+ static void refresh(void);
+ /*---------------------------------------------------------------------------*/
+ static void
+@@ -375,6 +376,7 @@
+   const linkaddr_t *parent_addr = NULL;
+   uint16_t own_id = node_id_of(&linkaddr_node_addr);
+   uint32_t forbidden;
++  uint32_t rx_would = 0;
+   uint8_t i, j, n;
+ 
+   cfg->tx_mask = 0;
+@@ -408,14 +410,21 @@
+ 
+   /* RX cells: the parent's candidate window minus the own Orchestra unicast
+    * slots. Early RX shutdown once the image is verified. */
+-  if(parent_addr != NULL && !image_complete() && rxw_on) {
++  /* v9b: the RX window cells are always computed and always kept free of own TX
++   * cells (as in v8), so the TX cells do not move when the window opens or closes;
++   * only the RX links follow the request state (rxw_on). */
++  rx_would = 0;
++  if(parent_addr != NULL && !image_complete()) {
+     cfg->parent_id = node_id_of(parent_addr);
+     for(j = 0; j < OTA_SCHED_RX_WINDOW; j++) {
+       uint16_t ts = cand_ts(cfg->parent_id, j);
+       if(!(cfg->orch_mask & ((uint32_t)1 << ts))) {
+-        cfg->rx_mask |= (uint32_t)1 << ts;
++        rx_would |= (uint32_t)1 << ts;
+       }
+     }
++    if(rxw_on) {
++      cfg->rx_mask = rx_would;
++    }
+   }
+ 
+   /* TX cells: first K free candidates of the own window. */
+@@ -423,7 +432,7 @@
+     return;
+   }
+   cfg->tx_wanted = OTA_SCHED_MAX_TX;
+-  forbidden = cfg->rx_mask | cfg->orch_mask;
++  forbidden = rx_would | cfg->orch_mask;
+   n = 0;
+   for(j = 0; j < OTA_SCHED_RX_WINDOW && n < cfg->tx_wanted; j++) {
+     uint16_t ts = cand_ts(own_id, j);
+@@ -493,6 +502,7 @@
+   }
+ 
+   installed = *cfg;
++  installed_cfg_tx = cfg->tx_mask;
+   installed.tx_mask = tx_ok;
+ 
+   /* Children without any usable OTA TX cell stay on Orchestra unicast. */
+@@ -607,6 +617,26 @@
+ #endif /* OTA_SCHED_DIAG */
+ /*---------------------------------------------------------------------------*/
+ static void
++install_rx_only(const struct sched_cfg *cfg)
++{
++  struct tsch_link *l, *next;
++  uint16_t ts;
++  for(l = list_head(ota_sf->links_list); l != NULL; l = next) {
++    next = list_item_next(l);
++    if((l->link_options & LINK_OPTION_RX) && !(l->link_options & LINK_OPTION_TX)) {
++      tsch_schedule_remove_link(ota_sf, l);
++    }
++  }
++  for(ts = 0; ts < OTA_SCHED_SF_LEN; ts++) {
++    if(cfg->rx_mask & ((uint32_t)1 << ts)) {
++      tsch_schedule_add_link(ota_sf, LINK_OPTION_RX, LINK_TYPE_NORMAL,
++                             &tsch_broadcast_address, ts, ota_ch(cfg->parent_id), 0);
++    }
++  }
++  installed.rx_mask = cfg->rx_mask;
++}
++/*---------------------------------------------------------------------------*/
++static void
+ refresh(void)
+ {
+   struct sched_cfg cfg;
+@@ -623,6 +653,12 @@
+   update_child_busy();
+ 
+   compute_cfg(&cfg);
++  if(cfg.rx_mask != installed.rx_mask && cfg.tx_mask == installed_cfg_tx &&
++     cfg.parent_id == installed.parent_id && cfg.orch_mask == installed.orch_mask &&
++     cfg.tx_wanted == installed.tx_wanted) {
++    install_rx_only(&cfg); /* v9b: TX links untouched */
++    return;
++  }
+   if(cfg.tx_mask != installed.tx_mask || cfg.rx_mask != installed.rx_mask ||
+      cfg.parent_id != installed.parent_id || cfg.orch_mask != installed.orch_mask ||
+      cfg.tx_wanted != installed.tx_wanted) {

@@ -45,7 +45,9 @@ ifeq ($(OTA_RPL_STORING),1)
     ifeq ($(OTA_SCHED_TSCH),1)
       $(error OTA_SCHED_V10=1 needs OTA_SCHED_TSCH=0)
     endif
-    PROJECT_SOURCEFILES += ota-sched-v10.c
+    PROJECT_SOURCEFILES += ota-sched-v10.c ota-sched-v10-v8.c
+    # mode 2 counts MAC transmissions per OTA DATA frame (ota-sched-v10.c)
+    LDFLAGS += -Wl,--wrap=link_stats_packet_sent
     CFLAGS += -DOTA_SCHED_V10=1
     # Schedule mode the BR announces (operator's choice, OTA_MODE_* in ota-msg.h)
     OTA_ROOT_MODE ?= 0

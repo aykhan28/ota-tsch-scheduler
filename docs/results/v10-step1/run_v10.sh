@@ -2,15 +2,18 @@
 # v10 run: ota-sim from the local v10 branch, OTA_SCHED_TSCH=0 OTA_SCHED_V10=1, BR mode MODE.
 # Same simulation setup as the overnight arms (14400 s cap, stop 1800 s after ALL DONE if END is missing).
 # usage: run_v10.sh SEED MODE TAG [EXTRA_MAKE_VARS]
+# env RXR=<0..1>: UDGM success_ratio_rx (lossy channel; default 1.0 = lossless)
 set -u
 SEED=$1; MODE=$2; TAG=$3; EXTRA=${4:-}
 W=/home/claude/work; REPO=/home/claude/aykhan28/ota-tsch-scheduler; SRC=$REPO/ota-sim
-NAME=v10m${MODE}_s$SEED
+RXR=${RXR:-1.0}
+NAME=v10m${MODE}_s$SEED; [ "$RXR" != "1.0" ] && NAME=${NAME}_rx$RXR
 D=$W/v10runs/$TAG/$NAME; rm -rf "$D"; mkdir -p "$D"
 cp -r $SRC "$D/sim"; rm -rf "$D/sim/logs-180kb"
 C="$D/sim/ota-sim.csc"
 sed -i "s#<randomseed>1</randomseed>#<randomseed>$SEED</randomseed>#" "$C"
 sed -i "s#TIMEOUT(25200000,#TIMEOUT(14400000,#" "$C"
+sed -i "s#<success_ratio_rx>1.0</success_ratio_rx>#<success_ratio_rx>$RXR</success_ratio_rx>#" "$C"; grep -q "<success_ratio_rx>$RXR</success_ratio_rx>" "$C" || { echo "RXR not set"; exit 1; }
 python3 -I - "$C" <<'PYEOF'
 import sys
 p=sys.argv[1]; s=open(p).read()

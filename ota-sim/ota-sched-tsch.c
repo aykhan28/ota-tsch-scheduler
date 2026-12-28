@@ -233,6 +233,22 @@
 
 #define OTA_SCHED_NONE 0xffff
 
+/* v10 (ota-sched-v10-v8.c includes this file with OTA_V8_HOOKS=1): the v10
+ * scheduler decides per link whether the dedicated cells below are used.
+ * Without OTA_V8_HOOKS this file builds the unchanged v8 scheduler. */
+#if OTA_V8_HOOKS
+uint8_t ota_v8_rx_allowed(uint16_t parent_id);
+uint8_t ota_v8_tx_allowed(void);
+uint8_t ota_v8_child_allowed(const linkaddr_t *child);
+#define V8_RX_ALLOWED(p)    ota_v8_rx_allowed(p)
+#define V8_TX_ALLOWED()     ota_v8_tx_allowed()
+#define V8_CHILD_ALLOWED(c) ota_v8_child_allowed(c)
+#else
+#define V8_RX_ALLOWED(p)    1
+#define V8_TX_ALLOWED()     1
+#define V8_CHILD_ALLOWED(c) 1
+#endif
+
 /*---------------------------------------------------------------------------*/
 static struct tsch_slotframe *ota_sf;
 static uint8_t sched_active;
@@ -400,7 +416,8 @@ compute_cfg(struct sched_cfg *cfg)
 
   /* RX cells: the parent's candidate window minus the own Orchestra unicast
    * slots. Early RX shutdown once the image is verified. */
-  if(parent_addr != NULL && !image_complete()) {
+  if(parent_addr != NULL && !image_complete() &&
+     V8_RX_ALLOWED(node_id_of(parent_addr))) {
     cfg->parent_id = node_id_of(parent_addr);
     for(j = 0; j < OTA_SCHED_RX_WINDOW; j++) {
       uint16_t ts = cand_ts(cfg->parent_id, j);
@@ -411,7 +428,7 @@ compute_cfg(struct sched_cfg *cfg)
   }
 
   /* TX cells: first K free candidates of the own window. */
-  if(num_children == 0) {
+  if(num_children == 0 || !V8_TX_ALLOWED()) {
     return;
   }
   cfg->tx_wanted = OTA_SCHED_MAX_TX;
@@ -621,6 +638,14 @@ refresh(void)
     install_cfg(&cfg);
   }
 }
+#if OTA_V8_HOOKS
+/* v10: a link changed between shared and dedicated cells; re-evaluate now. */
+void
+ota_v8_refresh(void)
+{
+  refresh();
+}
+#endif
 /*---------------------------------------------------------------------------*/
 static void
 refresh_timer_cb(void *ptr)
@@ -778,7 +803,7 @@ rule_select_packet(uint16_t *slotframe, uint16_t *timeslot, uint16_t *channel_of
     return 0;
   }
   ci = child_index(dest);
-  if(ci < 0) {
+  if(ci < 0 || !V8_CHILD_ALLOWED(dest)) {
     return 0;
   }
   /* Only OTA TX cells in which the child listens on our OTA offset. */

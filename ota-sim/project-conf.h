@@ -58,12 +58,19 @@ extern struct orchestra_rule ota_sched_orchestra_rule;
                                &unicast_per_neighbor_rpl_storing, \
                                &default_common }
 #elif OTA_RPL_STORING && OTA_SCHED_V10
-/* v10 rule (ota-sched-v10.c): after the unicast rule, so it only takes the
- * unicast frames Orchestra would put on the common cell; before
- * default_common, whose handle is this rule's handle + 1. */
+/* v10 (ota-sched-v10.c): the v8 rule (dedicated cells, modes 1 and 2) and
+ * the LINKMODE rule (mode 2 notices -> 31 common cell) precede the unicast
+ * rule; the extra-common rule follows it, so it only takes the unicast
+ * frames Orchestra would put on the common cell, and precedes
+ * default_common, whose handle is the extra rule's handle + 1. Neither the
+ * v8 nor the LINKMODE rule creates a slotframe at init. */
 struct orchestra_rule;
+extern struct orchestra_rule ota_sched_orchestra_rule;
+extern struct orchestra_rule ota_v10_linkmode_rule;
 extern struct orchestra_rule ota_v10_rule;
 #define ORCHESTRA_CONF_RULES { &eb_per_time_source, \
+                               &ota_sched_orchestra_rule, \
+                               &ota_v10_linkmode_rule, \
                                &unicast_per_neighbor_rpl_storing, \
                                &ota_v10_rule, \
                                &default_common }

@@ -1,0 +1,3 @@
+exit=0 wall=756s
+3491708776	ID:1	[INFO: OTA       ] ALL DONE 49/49 nodes in 3190732 ms, sending END
+extra_added=50 removed=49 mode_warn=0

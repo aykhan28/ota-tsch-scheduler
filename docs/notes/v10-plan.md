@@ -13,14 +13,16 @@ Aşağıda **[görüşmede kararlaştı]** ve **[önerim]** ayrı işaretli. Ön
 
 ## 2. Bağlantı bazında özel hatta geçiş (mod 2)
 - Kural: bağlantısı kötüleşen ebeveyn-çocuk çifti, tekrar gönderime bakıp özel hatta (v8 hücreleri) geçiyor. **[görüşmede kararlaştı]**
-- Ölçüt **[önerim]**: ebeveyn, her çocuğu için son 2 sayfanın (34 DATA çerçevesi, eşlik dahil) çerçeve başına ortalama MAC gönderim sayısını tutar. 1,5'in üstüne çıkınca özel hatta geçer; 4 sayfa boyunca 1,2'nin altında kalırsa geri döner; her geçişten sonra en az 2 sayfa bekler. Eşikler kayıplı kanalda ayarlanacak.
+- Ölçüt **[önerim]**: ebeveyn, her çocuğuna giden OTA DATA çerçevelerinin MAC gönderim sayısını 32 çerçevelik pencerelerle (yaklaşık 2 sayfa) topluyor. Pencerenin ortalaması çerçeve başına 1,5 gönderimin üstündeyse özel hatta geçiyor. Eşik ilk tahmin; kayıplı kanalda ayarlanacak.
+- Geri dönüş **[önerim, 28 Ara 07:10 değişti]**: varsayılan olarak geçiş güncelleme bitene kadar tek yönlü. Sebep: özel hatta tekrar gönderim düşeceği için geri dönüş kuralı bağlantıyı gidip geldirebilir. Geri dönüş kodda var ama kapalı (OTA_V10_CONF_SWITCH_BACK; 4 pencere boyunca 1,2'nin altı). Ayrı kol olarak denenebilir.
 - Neden ETX değil **[önerim, gerekçe]**:
   - Contiki'nin ETX'i yavaş değişen bir ortalama; ACK gelmeyince de birden sıçrıyor (seed 19'da ETX=12 sıçraması rank kilidine yol açmıştı, LOG bölüm 7).
   - ETX bütün trafikten (keep-alive, DIO, başka hücreler) hesaplanıyor; bize lazım olan, OTA verisinin o bağlantıda şu an ne kadar zorlandığı.
   - ETX RPL'nin ebeveyn seçimini de belirliyor; zamanlayıcıyı ona bağlamak iki denetimi birbirine karıştırır.
-  - Not: paylaşımlı hücrede tekrarın bir kısmı çarpışmadan gelir, yalnız zayıf bağlantıdan değil. Özel hücre çarpışmayı da çözdüğü için bunu sorun saymıyorum, ama ölçümde ayrı ayrı sayacağım.
-- Haber verme: ebeveyn çocuğa 31'lik ortak hücreden haber veriyor. **[görüşmede kararlaştı]** Ayrıntı **[önerim]**: küçük bir LINKMODE mesajı (çocuk, mod, geçiş ASN'si = şimdi + birkaç slotframe), MAC ACK'li unicast olarak 31'lik ortak hücreye bağlanır. İki taraf aynı ASN'de geçer; v8 hücreleri düğüm kimliklerinden hesaplandığı için başka bilgi gerekmez. ACK gelmezse ebeveyn eski hücrelerde kalır ve tekrar dener.
-- MAC gönderim sayısının zamanlayıcıya nasıl ulaşacağı 3. adımda koddan bakılarak seçilecek.
+  - Not: paylaşımlı hücrede tekrarın bir kısmı çarpışmadan gelir, yalnız zayıf bağlantıdan değil. Özel hücre çarpışmayı da çözdüğü için bunu sorun saymıyorum.
+- Haber verme: ebeveyn çocuğa 31'lik ortak hücreden haber veriyor. **[görüşmede kararlaştı]** Ayrıntı **[önerim, 28 Ara 07:10 değişti]**: ebeveyn küçük bir LINKMODE mesajı gönderiyor (ayrı UDP portu, ayrı bir Orchestra kuralıyla 31'lik hücreye bağlanıyor). Çocuk ebeveyninin özel hücrelerini dinlemeye başlıyor ve cevap veriyor; ebeveyn cevabı alınca o çocuğun verisini özel hücrelere koyuyor. Çocuk ek ortak hücreleri de dinlemeye devam ettiği için arada veri kaybolmuyor; bu yüzden ilk plandaki "aynı ASN'de geç" kuralına gerek kalmadı. Cevap gelmezse 8 s arayla en çok 5 deneme, sonra bağlantı paylaşımlı kalıyor.
+- Özel hücreler v8'in hücreleri (ota-sched-tsch.c olduğu gibi kullanılıyor; v10 yalnız hangi bağlantıda açık olacağına karar veriyor). Çocuk RX hücrelerini yalnız ebeveyni geçiş istediyse kuruyor; böylece v8'in boşta dinleme maliyeti yalnız geçen bağlantılarda ödeniyor.
+- MAC gönderim sayısı: TSCH her unicast çerçeveden sonra link_stats_packet_sent() çağırıyor; v10 bu çağrıyı bağlayıcıyla sarıyor (--wrap), Contiki çekirdeğine dokunmuyor.
 
 ## 3. Trickle
 - Trickle ayrı bir parça olarak eklenecek. **[görüşmede kararlaştı]**

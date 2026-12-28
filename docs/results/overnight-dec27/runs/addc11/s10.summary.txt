@@ -1,0 +1,19 @@
+exit=0 wall=600s
+3680534776	ID:1	[INFO: OTA       ] ALL DONE 49/49 nodes in 3379942 ms, sending END
+addcommon_added=50 removed=49
+
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.6 s
+BR ALL DONE after: 3379.9 s
+per-node OTA time [s]: min 2044.0 / median 2505.7 / max 3371.7
+  total chunks received   : 141120
+  total duplicates        : 127
+  total chunk CRC errors  : 0
+  total parity recoveries : 1
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 2738
+  total NOTREADY          : 14274
+  total chunks sent       : 147770
+radio during update: avg rx 225.5 s, avg tx 12.8 s, avg duty cycle 7.08 % (max 17.24 %)
+wrote /home/claude/work/iv/addc11/base_nofbdef_s10/nodes.csv

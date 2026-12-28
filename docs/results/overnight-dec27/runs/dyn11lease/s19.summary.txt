@@ -1,0 +1,19 @@
+exit=0 wall=962s
+4380058776	ID:1	[INFO: OTA       ] ALL DONE 49/49 nodes in 3780046 ms, sending END
+dyncommon_switches=100 lease_ends=50 extends=0
+
+nodes: 49 (+BR), image verified: 49
+update started at BR: 600.0 s
+BR ALL DONE after: 3780.0 s
+per-node OTA time [s]: min 523.4 / median 2655.7 / max 2890.5
+  total chunks received   : 141120
+  total duplicates        : 131
+  total chunk CRC errors  : 0
+  total parity recoveries : 3
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 1325
+  total NOTREADY          : 16495
+  total chunks sent       : 149171
+radio during update: avg rx 230.8 s, avg tx 14.1 s, avg duty cycle 6.62 % (max 14.43 %)
+wrote /home/claude/work/iv/dyn11lease/base_nofbdef_s19/nodes.csv

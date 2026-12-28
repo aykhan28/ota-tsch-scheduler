@@ -1,0 +1,16 @@
+exit=1 wall=2252s
+
+nodes: 49 (+BR), image verified: 35
+update started at BR: 300.0 s
+per-node OTA time [s]: min 334.7 / median 3868.3 / max 11293.1
+  total chunks received   : 100800
+  total duplicates        : 219
+  total chunk CRC errors  : 0
+  total parity recoveries : 38
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 3077
+  total NOTREADY          : 3328
+  total chunks sent       : 63135
+nodes WITHOUT verified image: [5, 7, 13, 20, 22, 26, 28, 29, 33, 39, 42, 48, 49, 50]
+wrote /home/claude/work/iv/v9b/ota_s19/nodes.csv

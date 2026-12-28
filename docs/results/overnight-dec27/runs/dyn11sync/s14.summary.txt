@@ -1,0 +1,19 @@
+exit=0 wall=1371s
+3556294776	ID:1	[INFO: OTA       ] ALL DONE 49/49 nodes in 3255476 ms, sending END
+dyncommon_switches=99
+
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.8 s
+BR ALL DONE after: 3255.5 s
+per-node OTA time [s]: min 1957.8 / median 2855.6 / max 3251.0
+  total chunks received   : 141120
+  total duplicates        : 298
+  total chunk CRC errors  : 0
+  total parity recoveries : 8
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 2353
+  total NOTREADY          : 16332
+  total chunks sent       : 148659
+radio during update: avg rx 332.0 s, avg tx 14.0 s, avg duty cycle 6.23 % (max 13.72 %)
+wrote /home/claude/work/iv/dyn11sync/base_nofbdef_s14/nodes.csv

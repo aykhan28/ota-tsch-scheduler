@@ -1,0 +1,106 @@
+diff -ru /home/claude/work/snap/ota-sim-0bce850/ota-sched-default.c src/ota-sched-default.c
+--- /home/claude/work/snap/ota-sim-0bce850/ota-sched-default.c	2026-12-27 06:43:04.091398131 +0000
++++ src/ota-sched-default.c	2026-12-27 17:47:37.685437844 +0000
+@@ -37,3 +37,9 @@
+   return OTA_DEFAULT_CONF_ALT_SOURCE;
+ }
+ /*---------------------------------------------------------------------------*/
++
++__attribute__((weak)) void
++ota_sched_rx_window(uint8_t on)
++{
++  (void)on;
++}
+diff -ru /home/claude/work/snap/ota-sim-0bce850/ota-sched-tsch.c src/ota-sched-tsch.c
+--- /home/claude/work/snap/ota-sim-0bce850/ota-sched-tsch.c	2026-12-27 06:43:04.091413818 +0000
++++ src/ota-sched-tsch.c	2026-12-27 17:47:37.685570994 +0000
+@@ -360,6 +360,14 @@
+          ota_pages_complete() >= info->num_pages;
+ }
+ /*---------------------------------------------------------------------------*/
++#ifndef OTA_SCHED_CONF_RXW_GATE
++#define OTA_SCHED_CONF_RXW_GATE 1
++#endif
++/* v9a: RX cells only while the OTA client has a request outstanding. */
++static uint8_t rxw_on = !OTA_SCHED_CONF_RXW_GATE;
++static struct ctimer rxw_timer;
++static void refresh(void);
++/*---------------------------------------------------------------------------*/
+ static void
+ compute_cfg(struct sched_cfg *cfg)
+ {
+@@ -400,7 +408,7 @@
+ 
+   /* RX cells: the parent's candidate window minus the own Orchestra unicast
+    * slots. Early RX shutdown once the image is verified. */
+-  if(parent_addr != NULL && !image_complete()) {
++  if(parent_addr != NULL && !image_complete() && rxw_on) {
+     cfg->parent_id = node_id_of(parent_addr);
+     for(j = 0; j < OTA_SCHED_RX_WINDOW; j++) {
+       uint16_t ts = cand_ts(cfg->parent_id, j);
+@@ -632,6 +640,27 @@
+ }
+ /*---------------------------------------------------------------------------*/
+ static void
++rxw_cb(void *ptr)
++{
++  refresh();
++}
++void
++ota_sched_rx_window(uint8_t on)
++{
++#if OTA_SCHED_CONF_RXW_GATE
++  on = on ? 1 : 0;
++  if(rxw_on == on) {
++    return;
++  }
++  rxw_on = on;
++  /* Deferred: a close immediately followed by an open (next page) installs nothing. */
++  ctimer_set(&rxw_timer, 1, rxw_cb, NULL);
++#else
++  (void)on;
++#endif
++}
++/*---------------------------------------------------------------------------*/
++static void
+ reset_installed(void)
+ {
+   installed.tx_mask = 0;
+diff -ru /home/claude/work/snap/ota-sim-0bce850/ota-sched.h src/ota-sched.h
+--- /home/claude/work/snap/ota-sim-0bce850/ota-sched.h	2026-12-27 06:43:04.091439669 +0000
++++ src/ota-sched.h	2026-12-27 17:47:37.685384642 +0000
+@@ -26,4 +26,7 @@
+  * hook returns 1 (unchanged client behaviour). */
+ uint8_t ota_sched_alt_source_allowed(void);
+ 
++/* v9a: the OTA client tells the scheduler whether a page request is outstanding. */
++void ota_sched_rx_window(uint8_t on);
++
+ #endif /* OTA_SCHED_H_ */
+diff -ru /home/claude/work/snap/ota-sim-0bce850/ota.c src/ota.c
+--- /home/claude/work/snap/ota-sim-0bce850/ota.c	2026-12-27 06:43:04.093940722 +0000
++++ src/ota.c	2026-12-27 17:47:37.685183695 +0000
+@@ -858,6 +858,7 @@
+     while(!stop && !image_ok) {
+       /* Fetch pages one by one from the selected source. */
+       while(!stop && rx_page < info.num_pages) {
++        ota_sched_rx_window(0); /* v9a: closed between requests (re-opened just before the next one) */
+         src = pick_source();
+         if(src == NULL) {
+           etimer_set(&et, CLOCK_SECOND);
+@@ -866,6 +867,7 @@
+           continue;
+         }
+         req_page = rx_page;
++        ota_sched_rx_window(1); /* v9a: listen in OTA RX cells only while a request is outstanding */
+         send_req(src);
+         last_rx = clock_time();
+         etimer_set(&et, OTA_REQ_TIMEOUT);
+@@ -885,6 +887,7 @@
+           }
+           if(ev == ev_notready) {
+             src_stall++;
++            ota_sched_rx_window(0); /* v9a: no data expected during the back-off */
+             etimer_set(&et, OTA_NOTREADY_BACKOFF / 2
+                        + random_rand() % (OTA_NOTREADY_BACKOFF / 2 + 1));
+             PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&et) || ev == ev_stop);

@@ -1,0 +1,16 @@
+exit=1 wall=1374s
+
+nodes: 49 (+BR), image verified: 37
+update started at BR: 301.0 s
+per-node OTA time [s]: min 524.6 / median 1888.3 / max 6458.3
+  total chunks received   : 106560
+  total duplicates        : 181
+  total chunk CRC errors  : 0
+  total parity recoveries : 8
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 2075
+  total NOTREADY          : 5823
+  total chunks sent       : 82627
+nodes WITHOUT verified image: [3, 4, 7, 13, 20, 24, 31, 36, 39, 42, 45, 49]
+wrote /home/claude/work/iv/dio4/base_nofbdef_s4/nodes.csv

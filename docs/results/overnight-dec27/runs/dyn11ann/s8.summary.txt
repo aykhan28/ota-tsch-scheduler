@@ -1,0 +1,19 @@
+exit=0 wall=739s
+STOP 1800 s after ALL DONE, END seen 14
+dyncommon_switches=64
+
+nodes: 49 (+BR), image verified: 49
+update started at BR: 360.2 s
+BR ALL DONE after: 3885.0 s
+per-node OTA time [s]: min 523.8 / median 2135.4 / max 3027.3
+  total chunks received   : 141120
+  total duplicates        : 116
+  total chunk CRC errors  : 0
+  total parity recoveries : 3
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 1286
+  total NOTREADY          : 13002
+  total chunks sent       : 140296
+radio during update: avg rx 296.5 s, avg tx 17.9 s, avg duty cycle 7.20 % (max 11.39 %)
+wrote /home/claude/work/iv/dyn11ann/base_nofbdef_s8/nodes.csv

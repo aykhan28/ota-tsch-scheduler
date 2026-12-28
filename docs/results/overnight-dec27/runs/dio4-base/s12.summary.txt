@@ -1,0 +1,18 @@
+exit=0 wall=830s
+7849119776	ID:1	[INFO: OTA       ] ALL DONE 49/49 nodes in 7548686 ms, sending END
+
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.4 s
+BR ALL DONE after: 7548.7 s
+per-node OTA time [s]: min 1900.1 / median 2476.3 / max 7437.9
+  total chunks received   : 141120
+  total duplicates        : 459
+  total chunk CRC errors  : 0
+  total parity recoveries : 8
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 6084
+  total NOTREADY          : 11023
+  total chunks sent       : 151086
+radio during update: avg rx 353.2 s, avg tx 17.8 s, avg duty cycle 4.96 % (max 15.65 %)
+wrote /home/claude/work/iv/dio4/base_nofbdef_s12/nodes.csv

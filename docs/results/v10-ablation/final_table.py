@@ -34,7 +34,7 @@ def ll_dirs(a):
     if a == 'v8': return [f'{N}/runs/ota_s{s}' for s in range(1, 21)]
     if a == 'm0': return [f'{N}/interventions/addc11/base_nofbdef_s{s}' for s in range(1, 21)]
     return [f'{V}/ll/{a}_s{s}_rx1.0' for s in range(1, 21)]
-HDR = '| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |\n|---|---|---|---|---|---|'
+HDR = '| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |\n|---|---|---|---|---|---|'
 out = ['# v10 tek tablo (otomatik üretildi: scripts/final_table.py)\n',
        'Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğüm başına kendi imajı bitene kadar rx+tx ortalaması, yalnız bütün düğümlerin bittiği koşularda. Kanal kayıpları UDGM ile: alım olasılığı 1-(d/50)^2*(1-oran). Eşik 1,5. Aksi yazılmadıkça dağıtım 300 s\'de başlıyor.\n']
 for title, dirs in [('Ana topoloji (49 düğüm, 200 m), kayıpsız, 20 seed', lambda a: ll_dirs(a)),

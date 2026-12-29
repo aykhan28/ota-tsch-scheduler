@@ -1,0 +1,15 @@
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.4 s
+BR ALL DONE after: 3236.5 s
+per-node OTA time [s]: min 868.5 / median 2272.9 / max 2588.4
+  total chunks received   : 141120
+  total duplicates        : 150
+  total chunk CRC errors  : 0
+  total parity recoveries : 54
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 747
+  total NOTREADY          : 9810
+  total chunks sent       : 148407
+radio during update: avg rx 314.4 s, avg tx 16.9 s, avg duty cycle 10.77 % (max 15.58 %)
+wrote /home/claude/work/v10runs/topo/sparse_v8_s6_rx0.8/nodes.csv

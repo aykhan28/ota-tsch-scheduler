@@ -5,7 +5,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Ana topoloji (49 düğüm, 200 m), kayıpsız, 20 seed
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 18/20 | 3276 | 3734 | 5461 | 136 |
 | v8 (mod 1) | 19/20 | 3150 | 3624 | 6969 | 322 |
@@ -18,7 +18,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Ana topoloji, kayıplı 0,8, 20 seed
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 12/20 | 5698 | 6694 | 11047 | 237 |
 | v8 (mod 1) | 18/20 | 3875 | 5146 | 10161 | 431 |
@@ -31,7 +31,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Ana topoloji, kayıplı 0,6, 10 seed
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 0/10 | - | - | - | - |
 | v8 (mod 1) | 3/10 | 11047 | 10424 | 11129 | 921 |
@@ -44,7 +44,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Ana topoloji, 0,8: dağıtım 1500 s'de (ağ kurulduktan sonra) başlayınca, 300 s'de takılan seed'ler
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 8/8 | 4952 | 5107 | 7193 | 185 |
 | v8 | 2/2 | 4033 | 4033 | 4163 | 477 |
@@ -52,7 +52,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Ana topoloji, 0,6: dağıtım 3000 s'de (ağ kurulduktan sonra) başlayınca, 300 s'de takılan seed'ler; sınır 17100 s
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 2/10 | 8520 | 8520 | 10709 | 311 |
 | v8 | 6/7 | 5730 | 6037 | 7615 | 638 |
@@ -60,14 +60,14 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Tam v10, ek ortak hücre kapalı, vazgeçme sonrası 4 pencere bekleme, 0,8
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | 300 s başlangıç, 20 seed | 10/20 | 4862 | 5867 | 10622 | 249 |
 | 1500 s başlangıç, beklemesizde takılan 3 seed | 3/3 | 7224 | 7810 | 12792 | 203 |
 
 ## Geçiş eşiği, ana topoloji, 0,8, 20 seed
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | eşik 1,3 | 20/20 | 3835 | 3812 | 4363 | 312 |
 | eşik 1,5 | 20/20 | 3739 | 3710 | 4447 | 259 |
@@ -76,7 +76,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Topoloji sık: 49 düğüm, 140 m, ortalama 14 komşu, en çok 3 sekme; 0,8, seed 1-10
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 0/10 | - | - | - | - |
 | v8 (mod 1) | 1/10 | 9237 | 9237 | 9237 | 630 |
@@ -85,7 +85,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Topoloji seyrek: 49 düğüm, 280 m, ortalama 4 komşu, en çok 7 sekme; 0,8, seed 1-10
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 10/10 | 4017 | 4274 | 6446 | 167 |
 | v8 (mod 1) | 10/10 | 3138 | 3185 | 3515 | 328 |
@@ -94,7 +94,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 ## Topoloji büyük: 99 düğüm, 280 m, ortalama 8 komşu, en çok 8 sekme, sınır 21600 s; 0,8, seed 1-10
 
-| kol | 49/49 | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
+| kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
 | Orchestra | 0/1 | - | - | - | - |
 | v8 (mod 1) | 0/1 | - | - | - | - |

@@ -1,0 +1,15 @@
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.4 s
+BR ALL DONE after: 11789.7 s
+per-node OTA time [s]: min 4211.0 / median 4511.1 / max 4948.3
+  total chunks received   : 141120
+  total duplicates        : 239
+  total chunk CRC errors  : 0
+  total parity recoveries : 58
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 2205
+  total NOTREADY          : 10162
+  total chunks sent       : 147973
+radio during update: avg rx 436.0 s, avg tx 16.5 s, avg duty cycle 9.14 % (max 20.99 %)
+wrote /home/claude/work/v10runs/topo/dense_full_s6_rx0.8/nodes.csv

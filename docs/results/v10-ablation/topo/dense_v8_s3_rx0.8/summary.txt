@@ -1,0 +1,14 @@
+nodes: 49 (+BR), image verified: 24
+update started at BR: 300.9 s
+per-node OTA time [s]: min 366.4 / median 1774.5 / max 7113.9
+  total chunks received   : 69120
+  total duplicates        : 38
+  total chunk CRC errors  : 0
+  total parity recoveries : 22
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 929
+  total NOTREADY          : 1785
+  total chunks sent       : 30007
+nodes WITHOUT verified image: [4, 6, 7, 8, 9, 11, 14, 15, 16, 17, 18, 19, 21, 23, 27, 29, 30, 34, 35, 36, 37, 38, 40, 45, 47]
+wrote /home/claude/work/v10runs/topo/dense_v8_s3_rx0.8/nodes.csv

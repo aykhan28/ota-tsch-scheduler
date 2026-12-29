@@ -108,6 +108,16 @@
 #define OTA_V10_DATA_MIN_LEN OTA_CHUNK_SIZE
 #endif
 
+/* Back-off after a failed switch request (separate arm, off by default): after
+ * the parent gives up on a LINKMODE request to dedicated cells, it skips this
+ * many over-threshold windows of that link before asking again. 0 = ask again
+ * at the next window (the behaviour of the ablation runs). */
+#ifdef OTA_V10_CONF_LM_BACKOFF
+#define OTA_V10_LM_BACKOFF OTA_V10_CONF_LM_BACKOFF
+#else
+#define OTA_V10_LM_BACKOFF 0
+#endif
+
 /* Ablation: OTA_V10_CONF_EXTRA=0 leaves out the extra common cells in
  * mode 2 (only the per-link switch remains). */
 #ifdef OTA_V10_CONF_EXTRA
@@ -154,6 +164,9 @@ struct v10_link {
   uint8_t tries;
   uint8_t calm_windows;
   uint8_t used;
+#if OTA_V10_LM_BACKOFF
+  uint8_t hold; /* over-threshold windows still to skip after a give-up */
+#endif
 };
 
 void ota_v8_update_begin(const ota_info_t *info);
@@ -278,6 +291,11 @@ lm_retry(void *ptr)
       /* no answer: stay as we were (the child keeps the extra cells) */
       l->state = l->want ? LINK_SHARED : LINK_DEDICATED;
       n_lm_fail++;
+#if OTA_V10_LM_BACKOFF
+      if(l->want) {
+        l->hold = OTA_V10_LM_BACKOFF;
+      }
+#endif
       LOG_WARN("v10: child %u did not answer LINKMODE(%u), giving up\n",
                node_id_of(&l->addr), l->want);
       if(!l->want) {
@@ -402,6 +420,13 @@ count_tx(const linkaddr_t *dest, int status, int numtx)
   avg_x100 = (uint16_t)((uint32_t)l->sum_tx * 100 / l->n);
   l->sum_tx = 0;
   l->n = 0;
+#if OTA_V10_LM_BACKOFF
+  if(l->state == LINK_SHARED && avg_x100 > OTA_V10_UP_X100 && l->hold > 0) {
+    l->hold--;
+    LOG_INFO("v10: child %u over threshold, %u windows of back-off left\n",
+             node_id_of(dest), l->hold);
+  } else
+#endif
   if(l->state == LINK_SHARED && avg_x100 > OTA_V10_UP_X100) {
     LOG_INFO("v10: child %u avg tx %u.%02u over %u frames on shared cells -> ask for dedicated\n",
              node_id_of(dest), avg_x100 / 100, avg_x100 % 100, OTA_V10_WINDOW);

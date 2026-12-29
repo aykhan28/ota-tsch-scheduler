@@ -1,0 +1,14 @@
+nodes: 49 (+BR), image verified: 34
+update started at BR: 3000.2 s
+per-node OTA time [s]: min 2994.9 / median 4388.6 / max 8836.8
+  total chunks received   : 97920
+  total duplicates        : 421
+  total chunk CRC errors  : 0
+  total parity recoveries : 13
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 4818
+  total NOTREADY          : 5748
+  total chunks sent       : 82848
+nodes WITHOUT verified image: [8, 11, 13, 21, 22, 24, 25, 26, 28, 39, 41, 43, 44, 47, 49]
+wrote /home/claude/work/v10runs/ctrl06/fx-late06_s7_rx0.6/nodes.csv

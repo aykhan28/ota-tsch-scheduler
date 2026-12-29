@@ -1,0 +1,15 @@
+nodes: 49 (+BR), image verified: 49
+update started at BR: 3000.8 s
+BR ALL DONE after: 5114.6 s
+per-node OTA time [s]: min 2132.9 / median 4378.6 / max 5088.6
+  total chunks received   : 141120
+  total duplicates        : 614
+  total chunk CRC errors  : 0
+  total parity recoveries : 49
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 3332
+  total NOTREADY          : 7168
+  total chunks sent       : 148628
+radio during update: avg rx 356.6 s, avg tx 21.1 s, avg duty cycle 7.39 % (max 15.14 %)
+wrote /home/claude/work/v10runs/ctrl06/fx-late06_s5_rx0.6/nodes.csv

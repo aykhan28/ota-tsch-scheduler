@@ -1,0 +1,15 @@
+nodes: 49 (+BR), image verified: 49
+update started at BR: 300.4 s
+BR ALL DONE after: 5557.8 s
+per-node OTA time [s]: min 2676.6 / median 4848.1 / max 5496.0
+  total chunks received   : 141120
+  total duplicates        : 341
+  total chunk CRC errors  : 0
+  total parity recoveries : 94
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 3075
+  total NOTREADY          : 27959
+  total chunks sent       : 148202
+radio during update: avg rx 459.1 s, avg tx 21.9 s, avg duty cycle 9.02 % (max 18.71 %)
+wrote /home/claude/work/v10runs/abl06/full-have_s6_rx0.6/nodes.csv

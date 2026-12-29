@@ -1,0 +1,2 @@
+exit=1 wall=1970s
+switch_req=596 switched=11 nack=12 giveup=573

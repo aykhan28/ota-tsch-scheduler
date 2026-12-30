@@ -96,7 +96,7 @@ Süre = BR ALL DONE, firmware dağıtımının başlangıcından. Radyo = düğ�
 
 | kol | hepsi bitti | medyan süre (s) | ortalama (s) | %90 (s) | medyan radyo (s) |
 |---|---|---|---|---|---|
-| Orchestra | 0/1 | - | - | - | - |
-| v8 (mod 1) | 0/1 | - | - | - | - |
-| v10 mod 0 | 2/2 | 5542 | 5542 | 6558 | 321 |
-| tam v10 (mod 2) | 2/2 | 4867 | 4867 | 4994 | 283 |
+| Orchestra | 0/10 | - | - | - | - |
+| v8 (mod 1) | 2/10 | 14038 | 14038 | 19580 | 862 |
+| v10 mod 0 | 10/10 | 6112 | 5847 | 7030 | 359 |
+| tam v10 (mod 2) | 10/10 | 5202 | 5019 | 5726 | 298 |

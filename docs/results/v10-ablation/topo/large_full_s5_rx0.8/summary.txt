@@ -1,0 +1,15 @@
+nodes: 99 (+BR), image verified: 99
+update started at BR: 300.8 s
+BR ALL DONE after: 4446.4 s
+per-node OTA time [s]: min 2594.3 / median 3658.8 / max 4411.4
+  total chunks received   : 285120
+  total duplicates        : 543
+  total chunk CRC errors  : 0
+  total parity recoveries : 155
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 3500
+  total NOTREADY          : 15854
+  total chunks sent       : 300146
+radio during update: avg rx 363.1 s, avg tx 17.7 s, avg duty cycle 8.87 % (max 17.58 %)
+wrote /home/claude/work/v10runs/topo/large_full_s5_rx0.8/nodes.csv

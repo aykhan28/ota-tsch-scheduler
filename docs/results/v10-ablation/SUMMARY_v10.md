@@ -1,6 +1,6 @@
-# v10 OTA zamanlayıcısı: dürüst özet (TASLAK, iskelet)
+# v10 OTA zamanlayıcısı: dürüst özet
 
-Durum: bu bir iskelet. "BEKLİYOR" yazan yerlerin rakamları koşular bitince doldurulacak. Rakamlar `FINAL_TABLE_draft.md` tablosundan (betik: `scripts/final_table.py`) alındı. Bütün sonuçlar Cooja simülasyonu, tek ana topoloji ve UDGM kayıp modeli; gerçek donanımda (testbed) denenmedi.
+Durum: bütün koşular bitti (30 Ara 2026). Rakamlar `FINAL_TABLE.md` tablosundan (betik: `scripts/final_table.py`) alındı. Bütün sonuçlar Cooja simülasyonu, tek ana topoloji ve UDGM kayıp modeli; gerçek donanımda (testbed) denenmedi.
 
 ## 1. v10 nedir
 - Firmware güncellemesini başlatan operatör, duyuru (ANNOUNCE) mesajındaki bir bayrakla modu seçer: 0 = Orchestra'nın 31'lik ortak hücresine ek, geçici 11'lik ortak hücre (varsayılan); 1 = v8 (bağlantıya özel hücreler); 2 = karma (tam v10).
@@ -34,10 +34,10 @@ Cooja, 1 BR + 49 düğüm (200 m alan), 180 KB imaj, RPL classic varsayılan, Or
 Ayrı kol, varsayılan kapalı. 0,8'de 300 s başlangıçta 10/20 (beklemesiz 9/20; net fark yok). 1500 s başlangıçta beklemesiz kolun takıldığı 3 seed'in 3'ü bitti. Bekleme süresi (4 pencere) taranmadı.
 
 ## 7. Başka topolojiler (0,8, seed 1-10, dağıtım 300 s'de)
-- Sık (49 düğüm, 140 m, ortalama 14 komşu): tam v10 ve mod 0 10/10; v8 1/10, Orchestra 0/10. Burada mod 0 tam v10'dan biraz daha hızlı (medyan 5727 / 6470 s); geçiş sık ağda kazanç getirmedi.
-- Seyrek (49 düğüm, 280 m, ortalama 4 komşu): dört kol da 10/10. Tam v10 v8 kadar hızlı (medyan 3153 / 3138 s), radyosu v8'den az (229 / 328 s).
-- Büyük (99 düğüm, 280 m): BEKLİYOR (koşuyor).
-- Bu koşular yalnız 300 s başlangıçla; sık ağdaki Orchestra ve v8 başarısızlıklarının ne kadarının erken başlangıçtan geldiği kontrol edilmedi.
+- Sık (49 düğüm, 140 m, ortalama 14 komşu): tam v10 ve mod 0 10/10; v8 1/10, Orchestra 0/10. Tam v10 ile mod 0 arasında fark yok (seed'lerin 5'inde biri, 5'inde öteki hızlı; medyan 6470 / 5727 s); geçiş sık ağda kazanç getirmedi.
+- Seyrek (49 düğüm, 280 m, ortalama 4 komşu): dört kol da 10/10. Tam v10 v8 kadar hızlı (medyan 3153 / 3138 s), radyosu v8'den az (229 / 328 s); mod 0'dan 10 seed'in 10'unda hızlı.
+- Büyük (99 düğüm, 280 m, sınır 21600 s): tam v10 ve mod 0 10/10; v8 2/10, Orchestra 0/10. Tam v10 mod 0'dan 7 seed'de hızlı, 3'ünde yavaş (medyan 5202 / 6112 s), radyosu daha az (298 / 359 s).
+- Bu koşular yalnız 300 s başlangıçla; sık ve büyük ağdaki Orchestra ve v8 başarısızlıklarının ne kadarının erken başlangıçtan geldiği kontrol edilmedi.
 
 ## 8. Denenmeyenler, sınırlar
 - Gerçek donanım (testbed) yok; yalnız Cooja ve UDGM.

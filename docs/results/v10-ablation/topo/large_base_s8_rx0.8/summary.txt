@@ -1,0 +1,14 @@
+nodes: 99 (+BR), image verified: 34
+update started at BR: 300.2 s
+per-node OTA time [s]: min 818.6 / median 3258.0 / max 19136.9
+  total chunks received   : 97920
+  total duplicates        : 344
+  total chunk CRC errors  : 0
+  total parity recoveries : 10
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 9275
+  total NOTREADY          : 7510
+  total chunks sent       : 81317
+nodes WITHOUT verified image: [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 35, 39, 41, 42, 43, 44, 47, 48, 49, 50, 53, 56, 58, 59, 60, 61, 63, 64, 65, 69, 70, 72, 76, 77, 79, 80, 82, 83, 85, 86, 87, 90, 91, 92, 93, 95, 96]
+wrote /home/claude/work/v10runs/topo/large_base_s8_rx0.8/nodes.csv

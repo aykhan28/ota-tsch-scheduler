@@ -1,0 +1,6 @@
+noota 1 0.8 topolate large 300
+noota 2 0.8 topolate large 300
+noota 1 0.8 topolate dense 300
+noota 2 0.8 topolate dense 300
+noota 1 0.8 topolate sparse 300
+noota 2 0.8 topolate sparse 300

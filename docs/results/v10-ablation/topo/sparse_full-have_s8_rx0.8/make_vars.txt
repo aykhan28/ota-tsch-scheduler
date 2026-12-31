@@ -1,0 +1,1 @@
+CONTIKI=/home/claude/work/contiki-ng OTA_SCHED_TSCH=0 OTA_SCHED_V10=1 OTA_ROOT_MODE=2 OTA_V10_RXW=1 OTA_V10_HAVE=0 topo=sparse gen='--nodes 49 --area 280' timeout_ms=14400000

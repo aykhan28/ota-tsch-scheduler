@@ -1,0 +1,15 @@
+nodes: 49 (+BR), image verified: 49
+update started at BR: 1500.5 s
+BR ALL DONE after: 3691.6 s
+per-node OTA time [s]: min 2471.8 / median 3533.2 / max 3660.5
+  total chunks received   : 141120
+  total duplicates        : 115
+  total chunk CRC errors  : 0
+  total parity recoveries : 106
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 1043
+  total NOTREADY          : 23081
+  total chunks sent       : 148650
+radio during update: avg rx 301.9 s, avg tx 16.9 s, avg duty cycle 8.65 % (max 15.95 %)
+wrote /home/claude/work/v10runs/topolate/sparse_full-have_s1_rx0.8_st1500/nodes.csv

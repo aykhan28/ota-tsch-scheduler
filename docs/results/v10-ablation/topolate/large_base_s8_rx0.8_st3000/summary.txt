@@ -1,0 +1,14 @@
+nodes: 99 (+BR), image verified: 86
+update started at BR: 3000.2 s
+per-node OTA time [s]: min 941.1 / median 7259.4 / max 17951.1
+  total chunks received   : 247680
+  total duplicates        : 1274
+  total chunk CRC errors  : 0
+  total parity recoveries : 15
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 9978
+  total NOTREADY          : 93947
+  total chunks sent       : 233917
+nodes WITHOUT verified image: [7, 13, 20, 25, 26, 31, 39, 42, 50, 80, 82, 90, 96]
+wrote /home/claude/work/v10runs/topolate/large_base_s8_rx0.8_st3000/nodes.csv

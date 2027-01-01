@@ -1,0 +1,15 @@
+nodes: 99 (+BR), image verified: 99
+update started at BR: 3000.6 s
+BR ALL DONE after: 13374.8 s
+per-node OTA time [s]: min 727.8 / median 3772.8 / max 13297.2
+  total chunks received   : 285120
+  total duplicates        : 1061
+  total chunk CRC errors  : 0
+  total parity recoveries : 148
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 8742
+  total NOTREADY          : 48297
+  total chunks sent       : 304514
+radio during update: avg rx 1034.0 s, avg tx 27.4 s, avg duty cycle 8.01 % (max 35.05 %)
+wrote /home/claude/work/v10runs/topolate/large_v8_s10_rx0.8_st3000/nodes.csv

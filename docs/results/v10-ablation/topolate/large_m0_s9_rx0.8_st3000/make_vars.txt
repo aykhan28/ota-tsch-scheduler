@@ -1,0 +1,1 @@
+CONTIKI=/home/claude/work/contiki-ng OTA_SCHED_TSCH=0 OTA_SCHED_V10=1 OTA_ROOT_MODE=0 topo=large gen='--nodes 99 --area 280' timeout_ms=24300000 start_s=3000 sd=3000

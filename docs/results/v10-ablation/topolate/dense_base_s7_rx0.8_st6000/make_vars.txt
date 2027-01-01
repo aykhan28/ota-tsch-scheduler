@@ -1,0 +1,1 @@
+CONTIKI=/home/claude/work/contiki-ng OTA_SCHED_TSCH=0 OTA_SCHED_V10=0 OTA_EXTRA_CFLAGS=-DOTA_DEFAULT_CONF_ALT_SOURCE=0 topo=dense gen='--nodes 49 --area 140' timeout_ms=20100000 start_s=6000 sd=6000

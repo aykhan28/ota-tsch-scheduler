@@ -1,0 +1,14 @@
+nodes: 49 (+BR), image verified: 18
+update started at BR: 6000.8 s
+per-node OTA time [s]: min 2156.3 / median 2967.5 / max 3096.3
+  total chunks received   : 51840
+  total duplicates        : 172
+  total chunk CRC errors  : 0
+  total parity recoveries : 0
+  total page CRC errors   : 0
+  total image CRC errors  : 0
+  total request timeouts  : 711
+  total NOTREADY          : 4644
+  total chunks sent       : 47680
+nodes WITHOUT verified image: [2, 3, 4, 5, 6, 10, 12, 14, 15, 16, 17, 18, 19, 20, 23, 24, 27, 28, 30, 32, 33, 35, 36, 37, 38, 40, 41, 44, 45, 48, 50]
+wrote /home/claude/work/v10runs/topolate/dense_base_s5_rx0.8_st6000/nodes.csv
